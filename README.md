@@ -50,6 +50,11 @@ npm test
 | `AI训练-标准局面-v3.md` | 当前 AI 指标与做法 |
 | `MFL多人斗地主-配置表.xlsx` | 人数/副数/地主数等规则配置 |
 | `GIT-协作指南.md` | 怎么用 git 和同学同步代码（新手向） |
+| `NOTICE.md` | 开源声明与致谢：注明基于 summer581/ddz-html 框架二次开发 |
+
+## 开源声明
+
+本项目基于 [summer581/ddz-html](https://github.com/summer581/ddz-html) 的框架二次开发，原框架代码版权归原作者所有。完整声明与致谢见 [`NOTICE.md`](NOTICE.md)。
 
 ## 协作
 
