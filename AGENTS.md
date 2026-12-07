@@ -69,6 +69,7 @@ node test/ai.test.js
 npm run ai:train   # 角色权重自博弈（探索；会重写 weights.json）
 npm run ai:tune    # 队友过牌/威胁阈值/炸弹保留调参（最终策略，写 weights.json）
 npm run ai:value    # 收集自博弈数据并训练地主/农民价值模型（写 value-model.json）
+node ai/train-value-pimc.js --games=1000 --samples=3 --worlds=3  # 动作级软标签实验（不直接替换生产模型）
 npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
 npm run ai:league   # random / single / default / trained-v2 两两联赛
 ```
@@ -149,7 +150,7 @@ git push
 | `ai/movegen.js` | 从手牌生成合法出牌 | `generateMoves(hand)`；覆盖单/对/顺/连对/三带/四带/飞机/星炸/王炸；附件只取“最便宜”的一组，未穷举所有附件组合 |
 | `ai/evaluate.js` | 手牌拆分/手数估计 | `countsFromCards` / `estimateMoves` / `handFeatures`；贪心估计，不是精确最小手数 |
 | `ai/policy.js` | 启发式策略 + 终局规划 + 价值模型接入 | `DEFAULT_WEIGHTS` / `makePolicy` / `findFinishPlan`；团队规则、炸弹保留、两步收尾 |
-| `ai/value.js` | 价值模型特征与逻辑回归 | **27 个特征**（含 6 个记牌器特征）；`extractFeatures`/`extractFeaturesFast`/`predict`/`trainValueModel` |
+| `ai/value.js` | 价值模型特征与逻辑回归 | **46 个特征**（含 6 个记牌器特征）；`extractFeatures`/`extractFeaturesFast`/`predict`/`trainValueModel` |
 | `ai/train.js` | 角色权重自博弈（数值探索） | **会重写 `weights.json`，并丢失 `tune` 的阈值/价值权重字段**；一般只作探索，最终用 `tune` |
 | `ai/tune-strategy.js` | 策略调参：队友过牌、威胁阈值、炸弹保留 | 写 `weights.json`；会保留已有 `valueWeight` 字段 |
 | `ai/train-value.js` | 价值模型数据收集 + 地主/农民分开训练 | 写 `value-model.json`；不修改权重 |
@@ -157,7 +158,9 @@ git push
 | `ai/benchmark-result.json` | 最近一次纯 AI 评估结果 | 当前 5×2000=10000 局 |
 | `ai/agent.js` | 服务端机器人适配器 | 读取 `weights.json` + `value-model.json`；`chooseBotAction` / `chooseBotGroup` |
 | `ai/weights.json` | 最终角色权重 | 地主/农民分开；含 `valueWeight`/`blockControl` |
-| `ai/value-model.json` | 地主/农民两个线性价值模型 | 27 特征；`models.landlord` / `models.farmer` |
+| `ai/value-model.json` | 地主/农民两个线性价值模型 | 46 特征；`models.landlord` / `models.farmer` |
+| `ai/pimc.js` | 终局 PIMC / 动作评估 | 对手手牌采样 + 启发式 rollout；`chooseEndgameAction` / `evaluateCandidates` |
+| `ai/train-value-pimc.js` | 动作级软标签实验 | 用 rollout 收益训练，结果未超过 v4，默认不替换 |
 
 ### 2.5 `MFL-html-main/test/`
 
@@ -438,10 +441,11 @@ dealStandard
 | `movegen.js` | 生成合法出牌；附件只取“最便宜”组，不是全枚举 |
 | `evaluate.js` | 贪心手数估计；用于评分和组牌 |
 | `policy.js` | 启发式评分、队友规则、终局 `findFinishPlan`、价值模型附加项、记牌器封锁 |
-| `value.js` | 27 特征 + 逻辑回归（含未知牌/控制牌/潜在炸弹） |
+| `value.js` | 46 特征 + 逻辑回归（含未知牌/控制牌/潜在炸弹/终局/牌型） |
 | `train.js` | 角色数值权重探索；会重写 `weights.json` |
 | `tune-strategy.js` | 调 `teammatePassMode` / `threatThreshold`；保留 `valueWeight` |
-| `train-value.js` | 2500 局自博弈收集，地主/农民分开训练 |
+| `train-value.js` | 3000 局自博弈收集，地主/农民分开训练 |
+| `train-value-pimc.js` | 动作级软标签实验：终局 rollout 收益训练（未采用） |
 | `benchmark.js` | 多批纯 AI 自博弈胜率与置信区间 |
 | `league.js` | 4-agent 联赛 |
 | `agent.js` | 服务端适配；加载角色权重/角色价值模型 |
@@ -465,6 +469,7 @@ dealStandard
 - 性能：100 局自博弈纯启发式 1.18s → PIMC 30.5s（25.8×）；单次终局决策测试配置约 41ms，生产配置约 80~100ms。
 - 价值模型 v4：46 维，3000 局 / 755,379 样本；地主准确率 **79.37%**、农民 **75.62%**（v3：76.40% / 70.50%）。
 - v4 强度：启发式地主 v4 w40 81.38% vs v3 81.13%；PIMC 下 v4 77.33% vs v3 77.00%；农民权重仍为 0。
+- 动作级标签实验（v5，PIMC rollout）：1000 局/23,387 样本；强度 80.00% vs v4 80.67%，未采用；详见 `docs/AI训练-标准局面-v3.md` 第 11 节。
 
 ### 6.5 AI 注意点
 
@@ -473,7 +478,7 @@ dealStandard
 - 终局搜索只做自己手牌的 3 步规划；采样搜索实验未超过现策略，未接入。
 - 训练脚本会写 JSON；更新后重启服务端/重新加载 AI。
 - 标准局面地主明显强势；10000 局自博弈是后续平衡调整的基线。
-- **已知策略缺陷（2026-12-07 实战复盘，D1-D6：终局排序、拆炸、炸弹平权、过牌不入评分、威胁判断、只看下家）与修复方案/验收指标见 `docs/AI实战复盘与训练建议-2026-12-07.md`；改 `policy.js` 前先读该文件第 3-6 节。v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC（回归测试见 `test/policy-regression.test.js`、`test/pimc.test.js`），剩余价值模型 v4。**
+- **已知策略缺陷（2026-12-07 实战复盘，D1-D6：终局排序、拆炸、炸弹平权、过牌不入评分、威胁判断、只看下家）与修复方案/验收指标见 `docs/AI实战复盘与训练建议-2026-12-07.md`；改 `policy.js` 前先读该文件第 3-6 节。v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用（回归测试见 `test/policy-regression.test.js`、`test/pimc.test.js`、`test/value.test.js`）。**
 
 ---
 
@@ -534,7 +539,7 @@ $env:PORT='3999'; node server.js
 ### 9.2 AI
 
 - 价值模型是线性逻辑回归，地主侧准确率约 76.4%、农民侧约 70.5%；农民最终未启用价值模型。
-- v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；剩余：动作级标签（PIMC 提升）。
+- v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用，剩余：更多世界/混合标签。
 - PIMC 的 rollout 仍是启发式策略，对手手牌只按张数均匀采样，未利用标记牌约束；终局单次决策约 80~100ms。
 - 终局搜索只规划自己手牌，不做对手手牌采样/MCTS。
 - 农民协作有提升但仍是简单规则；标准局面地主强势。

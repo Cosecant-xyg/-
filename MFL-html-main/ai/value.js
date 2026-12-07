@@ -274,11 +274,13 @@ function trainValueModel(rows, options = {}) {
   const model = { featureNames: FEATURE_NAMES, weights, bias };
   let correct = 0;
   let logLoss = 0;
+  let brier = 0;
   for (const row of testRows) {
     const probability = predict(model, row.x);
     if ((probability >= 0.5 ? 1 : 0) === row.y) correct += 1;
     const clipped = Math.min(1 - 1e-9, Math.max(1e-9, probability));
     logLoss += -(row.y * Math.log(clipped) + (1 - row.y) * Math.log(1 - clipped));
+    brier += (probability - row.y) ** 2;
   }
   return {
     model,
@@ -288,6 +290,7 @@ function trainValueModel(rows, options = {}) {
       testRows: testRows.length,
       accuracy: correct / Math.max(1, testRows.length),
       logLoss: logLoss / Math.max(1, testRows.length),
+      brier: brier / Math.max(1, testRows.length),
     },
   };
 }
