@@ -13,10 +13,17 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $gameDir = Join-Path $repoRoot 'MFL-html-main'
 $port = 3000
 
-function Test-GameServer {
+function Test-GamePort {
   try {
-    $res = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 2
-    return $res.StatusCode -eq 200
+    $client = New-Object System.Net.Sockets.TcpClient
+    $result = $client.BeginConnect('127.0.0.1', $port, $null, $null)
+    if (-not $result.AsyncWaitHandle.WaitOne(300)) {
+      $client.Close()
+      return $false
+    }
+    $client.EndConnect($result)
+    $client.Close()
+    return $true
   } catch {
     return $false
   }
@@ -60,41 +67,37 @@ if (-not (Test-Path $gameDir)) {
 Set-Location -LiteralPath $gameDir
 
 $nodeProc = $null
-if (-not (Test-GameServer)) {
+if (Test-GamePort) {
+  Write-Host '检测到 3000 端口已有服务在运行，直接使用。' -ForegroundColor Yellow
+} else {
   Write-Host '正在启动服务端...' -ForegroundColor Yellow
   $nodeProc = Start-Process -FilePath 'node' -ArgumentList 'server.js' -NoNewWindow -PassThru
-  for ($i = 0; $i -lt 40; $i++) {
-    Start-Sleep -Milliseconds 250
-    if (Test-GameServer) { break }
+  for ($i = 0; $i -lt 50; $i++) {
+    Start-Sleep -Milliseconds 200
+    if (Test-GamePort) { break }
+    if ($nodeProc.HasExited) { break }
   }
 }
 
-if (-not (Test-GameServer)) {
-  Write-Host '服务启动失败：请检查 3000 端口是否被其它程序占用。' -ForegroundColor Red
-  if ($nodeProc) { Stop-Process -Id $nodeProc.Id -Force -ErrorAction SilentlyContinue }
+if (-not (Test-GamePort)) {
+  Write-Host '服务启动失败：3000 端口未就绪。' -ForegroundColor Red
+  if ($nodeProc -and $nodeProc.HasExited) {
+    Write-Host "Node 已退出，退出码：$($nodeProc.ExitCode)" -ForegroundColor Red
+  }
+  if ($nodeProc -and -not $nodeProc.HasExited) {
+    Stop-Process -Id $nodeProc.Id -Force -ErrorAction SilentlyContinue
+  }
+  Write-Host '请检查是否有其它程序占用 3000 端口后重试。' -ForegroundColor Red
   exit 1
 }
 
+$options = @(Get-AddressOptions)
 if ($Ip) {
   $lanIp = $Ip
+} elseif ($options.Count -gt 0) {
+  $lanIp = $options[0].IPAddress
 } else {
-  $options = @(Get-AddressOptions)
-  if ($options.Count -eq 0) {
-    Write-Host '未检测到局域网 IPv4 地址，只能在本机访问。' -ForegroundColor Yellow
-    $lanIp = 'localhost'
-  } elseif ($options.Count -eq 1) {
-    $lanIp = $options[0].IPAddress
-  } else {
-    Write-Host '检测到多个可用地址，请选择要发给朋友的那个：' -ForegroundColor Yellow
-    for ($i = 0; $i -lt $options.Count; $i++) {
-      Write-Host ("  [{0}] {1}  {2}" -f ($i + 1), $options[$i].Alias, $options[$i].IPAddress)
-    }
-    $answer = Read-Host '输入序号后回车（默认 1）'
-    $index = 1
-    if ($answer -match '^\s*\d+\s*$') { $index = [int]$answer }
-    if ($index -lt 1 -or $index -gt $options.Count) { $index = 1 }
-    $lanIp = $options[$index - 1].IPAddress
-  }
+  $lanIp = 'localhost'
 }
 
 $lanUrl = "http://${lanIp}:$port/"
@@ -104,22 +107,30 @@ Write-Host '============================================' -ForegroundColor Green
 Write-Host ' 斗地主局域网服务已启动' -ForegroundColor Green
 Write-Host " 本机访问：  http://localhost:$port/" -ForegroundColor Green
 Write-Host " 发给朋友：  $lanUrl" -ForegroundColor Green
+if ($options.Count -gt 1) {
+  Write-Host ' 其它可用地址：' -ForegroundColor DarkGray
+  foreach ($item in $options | Where-Object { $_.IPAddress -ne $lanIp }) {
+    Write-Host ("   - {0}  http://{1}:{2}/" -f $item.Alias, $item.IPAddress, $port) -ForegroundColor DarkGray
+  }
+}
 Write-Host '============================================' -ForegroundColor Green
 Write-Host ' 进入页面后点「创建 / 加入」，' -ForegroundColor Gray
 Write-Host ' 再点右上角「复制邀请链接」发给朋友（链接自带房间码）。' -ForegroundColor Gray
 if ($nodeProc) {
   Write-Host ' 按 Ctrl+C 或关闭此窗口即可停止服务。' -ForegroundColor Gray
 } else {
-  Write-Host ' 检测到服务已在运行；关闭窗口不会停止它。' -ForegroundColor Gray
+  Write-Host ' 该服务不是本窗口启动的，关闭窗口不会停止它。' -ForegroundColor Gray
 }
 Write-Host ''
 
 if (-not $NoBrowser) {
-  Start-Process -FilePath 'explorer.exe' -ArgumentList $lanUrl
+  try {
+    Start-Process $lanUrl
+  } catch {
+    Start-Process -FilePath 'explorer.exe' -ArgumentList $lanUrl
+  }
 }
 
 if ($nodeProc) {
   Wait-Process -Id $nodeProc.Id
-} else {
-  Read-Host '按回车关闭此窗口' | Out-Null
 }
