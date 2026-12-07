@@ -3,10 +3,10 @@
 // 本局计分：边打边算。
 // - 星炸 n：当前总分 × (n / 2)
 // - 王炸 n：当前总分 × n
-// - 顺子 / 连对 / 飞机 / N带M：当前总分 + 牌数
+// - 除单张/对子/炸弹外的牌型：当前总分 + 牌数
+//   包括顺子、连对、飞机、三带单/对、四带单/对、N带M（服务端类型为 attachment）。
 // 加分会立刻进入总分，因此后面的炸弹会把它一起翻倍。
 const BASE_SCORE = 10;
-const STRUCTURE_TYPES = new Set(['straight', 'pairStraight', 'plane', 'attach']);
 
 function createRoundScore(base = BASE_SCORE) {
   return {
@@ -25,7 +25,7 @@ function comboScoreEffect(combo) {
       : (combo.n || 4) / 2;
     return { added: 0, factor, kind: 'bomb' };
   }
-  if (STRUCTURE_TYPES.has(combo.type)) {
+  if (combo.type !== 'single' && combo.type !== 'pair') {
     return { added: combo.cardCount || 0, factor: 1, kind: 'structure' };
   }
   return { added: 0, factor: 1, kind: 'normal' };
@@ -148,7 +148,6 @@ function computeSettlement(input) {
 
 module.exports = {
   BASE_SCORE,
-  STRUCTURE_TYPES,
   createRoundScore,
   comboScoreEffect,
   applyPlayScore,

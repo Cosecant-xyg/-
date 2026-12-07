@@ -11,7 +11,9 @@ const FINISH_TRICK_POLICY = {
 
 function canBeatFinishedPlay(combo, lastCombo, canBeat, policy = FINISH_TRICK_POLICY) {
   if (!policy.keepLastPlay) return false;
-  if (!combo || !lastCombo) return false;
+  if (!combo) return false;
+  // 一圈都不要后牌权已经清空：此时是自由领出，不能拿“已出完者的最后一手”继续卡住。
+  if (!lastCombo) return true;
   if (combo.type === 'bomb') {
     if (combo.bombKind === 'king' && !policy.kingBombCanBeat) return false;
     if (!policy.bombCanBeat) return false;
