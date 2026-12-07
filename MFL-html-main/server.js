@@ -18,6 +18,7 @@ const MAX_CHAT_LENGTH = 80;
 const BOT_NAMES = ['模拟用户 A', '模拟用户 B'];
 const BOT_ACTION_DELAY_MS = 650;
 const AUTO_PLAY_DELAY_MS = 3000;
+const AUTO_RESTART_DELAY_MS = 5000;
 const AUTO_PLAY_PHASES = new Set(['landlordCardSelection', 'firstPlayerSelection', 'playing']);
 
 const GAME_MODES = {
@@ -61,6 +62,42 @@ const GAME_MODES = {
     landlordGroupSize: 3,
     markerFlow: true,
   },
+  six3balance: {
+    id: 'six3balance',
+    name: '6人·3副·2地主（平衡性调整）',
+    playerCount: 6,
+    deckCount: 3,
+    landlordSlots: 2,
+    // 平衡性调整：农民由 25 张增加到 26 张，每组地主牌相应从 6 张减到 3 张。
+    farmerHandCount: 26,
+    landlordGroupSize: 3,
+    markerFlow: true,
+    // 平衡性调整只改农民手牌与地主牌组大小；地主胜利条件保持标准规则
+    // （已出完名额和 >= ceil(总名额/2)，2 个名额时为 1）。
+    balance: true,
+  },
+  six3test: {
+    id: 'six3test',
+    name: '6人·3副·2地主（测试模式）',
+    playerCount: 6,
+    deckCount: 3,
+    landlordSlots: 2,
+    farmerHandCount: 25,
+    landlordGroupSize: 6,
+    markerFlow: true,
+    testMode: true,
+  },
+};
+
+// 测试模式可调项：农民手牌（必须能整除地主牌池）、地主胜场所需名额、农民胜场所需人数、地主牌是否可见。
+const TEST_FARMER_HANDS = [23, 24, 25, 26];
+const TEST_LANDLORD_WIN_NEEDS = [1, 2];
+const TEST_FARMER_WIN_NEEDS = ['auto', 2, 3];
+const DEFAULT_TEST_CONFIG = {
+  farmerHandCount: 25,
+  landlordWinNeed: 1,
+  farmerWinNeed: 'auto',
+  landlordCardsVisible: true,
 };
 
 function getModeConfig(modeId) {
@@ -222,6 +259,9 @@ function createRoom(code, modeId = 'classic3') {
   return {
     code,
     modeId: mode.id,
+    testMode: Boolean(mode.testMode),
+    testConfig: mode.testMode ? { ...DEFAULT_TEST_CONFIG } : null,
+    roundMode: null,
     phase: 'waiting',
     round: 0,
     seats: Array(mode.playerCount).fill(null),
@@ -265,8 +305,11 @@ function createRoom(code, modeId = 'classic3') {
     hostId: null,
     botTimer: null,
     autoPlaySeats: new Set(),
+    keepAutoPlaySeats: new Set(),
     autoPlayTimer: null,
     autoPlayPreview: null,
+    autoRestartTimer: null,
+    autoRestartAt: 0,
     setupLoggedRound: 0,
     lowCardCounts: Array(mode.playerCount).fill(null),
     createdAt: Date.now(),
@@ -305,7 +348,62 @@ function seatPlayerName(room, seat) {
 }
 
 function modeOf(room) {
-  return getModeConfig(room.modeId);
+  // 测试模式每局会生成一个带覆盖值的 roundMode；其它模式直接读静态配置。
+  return room.roundMode || getModeConfig(room.modeId);
+}
+
+function landlordGroupSizeFor(mode, farmerHandCount) {
+  const pool = 54 * mode.deckCount - mode.playerCount * farmerHandCount;
+  if (pool <= 0 || pool % mode.landlordSlots !== 0) return null;
+  const size = pool / mode.landlordSlots;
+  return size >= 1 ? size : null;
+}
+
+function normalizeTestConfig(input = {}, mode = GAME_MODES.six3test) {
+  const farmerHandCount = Number(input.farmerHandCount);
+  if (!TEST_FARMER_HANDS.includes(farmerHandCount)) {
+    throw new Error(`农民手牌数只能是 ${TEST_FARMER_HANDS.join('/')} 张`);
+  }
+  const landlordGroupSize = landlordGroupSizeFor(mode, farmerHandCount);
+  if (!landlordGroupSize) {
+    throw new Error(`农民手牌 ${farmerHandCount} 张无法均匀分配地主牌`);
+  }
+  const landlordWinNeed = Number(input.landlordWinNeed);
+  if (!TEST_LANDLORD_WIN_NEEDS.includes(landlordWinNeed)) {
+    throw new Error('地主胜利条件只能是 1 或 2 个名额');
+  }
+  const farmerWinNeed = input.farmerWinNeed === 'auto' || input.farmerWinNeed === undefined
+    ? 'auto'
+    : Number(input.farmerWinNeed);
+  if (farmerWinNeed !== 'auto' && !TEST_FARMER_WIN_NEEDS.includes(farmerWinNeed)) {
+    throw new Error('农民胜利条件只能是自动、2 人或 3 人');
+  }
+  return {
+    farmerHandCount,
+    landlordWinNeed,
+    farmerWinNeed,
+    landlordCardsVisible: input.landlordCardsVisible !== false,
+  };
+}
+
+function resolveRoundMode(room) {
+  const base = getModeConfig(room.modeId);
+  if (!base.testMode) return base;
+  const config = normalizeTestConfig(room.testConfig || DEFAULT_TEST_CONFIG, base);
+  return {
+    ...base,
+    farmerHandCount: config.farmerHandCount,
+    landlordGroupSize: landlordGroupSizeFor(base, config.farmerHandCount),
+    landlordWinNeed: config.landlordWinNeed,
+    farmerWinNeed: config.farmerWinNeed === 'auto' ? null : config.farmerWinNeed,
+    landlordCardsVisible: config.landlordCardsVisible,
+    testConfig: config,
+  };
+}
+
+function testConfigSummary(config) {
+  const farmerWin = config.farmerWinNeed === 'auto' ? '自动（普通 2 / 独龙 3）' : `${config.farmerWinNeed} 人`;
+  return `农民 ${config.farmerHandCount} 张；地主需 ${config.landlordWinNeed} 个名额；农民需 ${farmerWin}；地主牌${config.landlordCardsVisible ? '可见' : '隐藏'}`;
 }
 
 function isLandlordSeat(room, seat) {
@@ -624,20 +722,28 @@ function publicCombo(combo) {
   };
 }
 
-function publicLandlordGroups(room) {
+function publicLandlordGroups(room, viewerSeat = -1) {
   if (room.phase === 'waiting' || !room.landlordGroups.length) return [];
-  const revealed = ['landlordCardSelection', 'firstPlayerSelection', 'playing', 'ended'].includes(room.phase);
-  return room.landlordGroups.map((group) => ({
-    id: group.id,
-    claimedBy: group.claimedBy,
-    cards: revealed
-      ? group.cards.map(cloneCard)
-      : group.cards.map((_, index) => ({ id: `hidden-${group.id}-${index}`, hidden: true })),
-  }));
+  const cardsVisible = !room.roundMode || room.roundMode.landlordCardsVisible !== false;
+  const selectionPhase = ['landlordCardSelection', 'firstPlayerSelection'].includes(room.phase);
+  const afterClaim = ['playing', 'ended'].includes(room.phase);
+  return room.landlordGroups.map((group) => {
+    // 可见模式下，选组前就公开两组牌；隐藏模式下，只有认领者在本局开始后能看到自己那组。
+    const revealed = cardsVisible
+      ? (selectionPhase || afterClaim)
+      : (afterClaim && group.claimedBy !== null && group.claimedBy === viewerSeat);
+    return {
+      id: group.id,
+      claimedBy: group.claimedBy,
+      cards: revealed
+        ? group.cards.map(cloneCard)
+        : group.cards.map((_, index) => ({ id: `hidden-${group.id}-${index}`, hidden: true })),
+    };
+  });
 }
 
-function publicBottomCards(room) {
-  return publicLandlordGroups(room).flatMap((group) => group.cards);
+function publicBottomCards(room, viewerSeat = -1) {
+  return publicLandlordGroups(room, viewerSeat).flatMap((group) => group.cards);
 }
 
 function listCombos(cards) {
@@ -892,7 +998,13 @@ function beginLandlordCardSelection(room) {
   room.pendingAssignmentSeat = null;
   room.landlordGroupPlan = buildAiLandlordGroupPlan(room);
   const names = room.landlordSeats.map((seat) => seatPlayerName(room, seat)).join('、');
-  pushHistory(room, `地主确定为 ${names}，全部地主牌已翻开，请地主按标记数量选牌`);
+  const visible = !room.roundMode || room.roundMode.landlordCardsVisible !== false;
+  pushHistory(
+    room,
+    visible
+      ? `地主确定为 ${names}，全部地主牌已翻开，请地主按标记数量选牌`
+      : `地主确定为 ${names}，地主牌保持隐藏，请地主盲选一组`,
+  );
 }
 
 // 开局结束（进入 playing 前）记录所有玩家身份与地主选组牌面，用于完整复盘。
@@ -911,20 +1023,22 @@ function logRoundSetup(room) {
   }).filter(Boolean);
   const landlordGroups = room.landlordGroups.map((group, index) => {
     const seat = group.claimedBy;
+    const cardsVisible = !room.roundMode || room.roundMode.landlordCardsVisible !== false;
     return {
       groupId: group.id,
       index: index + 1,
       seat: seat === null ? null : seat,
       name: seat === null ? null : seatPlayerName(room, seat),
       role: seat === null ? null : (isLandlordSeat(room, seat) ? '地主' : '农民'),
-      cards: group.cards.map(cloneCard),
+      cards: cardsVisible ? group.cards.map(cloneCard) : [],
     };
   });
   const playerText = players.map((item) => (
     `${item.name}（${item.role}${item.entitlement > 1 ? `×${item.entitlement}` : ''}）`
   )).join('、');
+  const cardsVisible = !room.roundMode || room.roundMode.landlordCardsVisible !== false;
   const groupText = landlordGroups.map((item) => (
-    `${item.name || '未选择'} 第${item.index}组：${formatCards(item.cards)}`
+    `${item.name || '未选择'} 第${item.index}组：${cardsVisible ? formatCards(item.cards) : '已隐藏'}`
   )).join('；');
   pushHistory(room, `开局身份：${playerText}；地主牌：${groupText}`, {
     type: 'setup',
@@ -966,6 +1080,8 @@ function recordLowCardChanges(room) {
 // 不再同时用两个地主的手牌算“总手数”，避免AI地主互相共享私有手牌信息。
 function buildAiLandlordGroupPlan(room) {
   if (room.landlordSeats.length !== 2 || room.landlordGroups.length !== 2) return null;
+  // 测试模式隐藏地主牌时，AI 也不应评估牌面，直接走随机选组。
+  if (room.roundMode && room.roundMode.landlordCardsVisible === false) return null;
   const players = room.landlordSeats.map((seat) => {
     const id = room.seats[seat];
     return id ? room.players.get(id) : null;
@@ -1185,9 +1301,22 @@ function prepareFirstPlayer(room) {
 
 function makeRound(room) {
   if (room.phase === 'ended') archiveRound(room);
+  clearAutoRestart(room);
   clearAllAutoPlay(room);
-  const mode = modeOf(room);
+  const baseMode = getModeConfig(room.modeId);
+  const mode = resolveRoundMode(room);
+  room.roundMode = baseMode.testMode ? mode : null;
   const seatCount = mode.playerCount;
+  // “保持 AI 托管”跨局保留：新一局重新挂回托管名单（仅在线真人）。
+  for (const seat of [...room.keepAutoPlaySeats]) {
+    const playerId = room.seats[seat];
+    const player = playerId ? room.players.get(playerId) : null;
+    if (player && player.connected && !player.isBot) {
+      room.autoPlaySeats.add(seat);
+    } else {
+      room.keepAutoPlaySeats.delete(seat);
+    }
+  }
   room.winnerSeat = null;
   setLandlordSeats(room, []);
   resetRoundScoring(room);
@@ -1269,11 +1398,14 @@ function makeRound(room) {
 
 function resetToWaiting(room) {
   clearAllAutoPlay(room);
+  clearAutoRestart(room);
+  room.roundMode = null;
   const seatCount = modeOf(room).playerCount;
   room.phase = 'waiting';
   room.hands = Array.from({ length: seatCount }, () => []);
   room.bottomCards = [];
   room.landlordGroups = [];
+  room.roundMode = null;
   room.landlordGroupPlan = null;
   room.landlordGroupPreferences = null;
   setLandlordSeats(room, []);
@@ -1326,18 +1458,33 @@ function resolveBidding(room) {
   logRoundSetup(room);
 }
 
+function victoryNeeds(mode, totalMarkers, farmerCount) {
+  const landlordWinNeed = Number.isFinite(mode.landlordWinNeed) && mode.landlordWinNeed > 0
+    ? mode.landlordWinNeed
+    : Math.ceil(totalMarkers / 2);
+  const farmerWinNeed = Number.isFinite(mode.farmerWinNeed) && mode.farmerWinNeed > 0
+    ? mode.farmerWinNeed
+    : Math.ceil(farmerCount / 2);
+  return { landlordWinNeed, farmerWinNeed };
+}
+
 function setupVictoryConditions(room) {
   let totalMarkers = 0;
   for (const seat of room.landlordSeats) {
     totalMarkers += room.landlordEntitlements[seat] || 0;
   }
   const farmerCount = room.seats.length - room.landlordSeats.length;
+  const mode = modeOf(room);
+  const needs = victoryNeeds(mode, totalMarkers, farmerCount);
   room.landlordMarkerTotal = totalMarkers;
-  room.landlordWinNeed = Math.ceil(totalMarkers / 2);
-  room.farmerWinNeed = Math.ceil(farmerCount / 2);
+  room.landlordWinNeed = needs.landlordWinNeed;
+  room.farmerWinNeed = needs.farmerWinNeed;
   room.landlordFinishedMarkers = 0;
   room.farmerFinishedCount = 0;
-  pushHistory(room, `胜利条件：地主需 ${room.landlordWinNeed} 个名额，农民需 ${room.farmerWinNeed} 人出完`);
+  pushHistory(
+    room,
+    `胜利条件：地主需 ${room.landlordWinNeed} 个名额，农民需 ${room.farmerWinNeed} 人出完${mode.testMode ? '（测试模式）' : ''}`,
+  );
 }
 
 function finishPlayer(room, seat) {
@@ -1356,16 +1503,19 @@ function finishPlayer(room, seat) {
   });
 
   // 胜利阈值应在④/⑤之间算好；这里只做兜底，不重置已累计的进度。
-  if (!room.landlordWinNeed) {
+  if (!room.landlordWinNeed || !room.farmerWinNeed) {
     let totalMarkers = 0;
     for (const landlordSeat of room.landlordSeats) {
       totalMarkers += room.landlordEntitlements[landlordSeat] || 0;
     }
+    const needs = victoryNeeds(
+      modeOf(room),
+      totalMarkers,
+      room.seats.length - room.landlordSeats.length,
+    );
     room.landlordMarkerTotal = totalMarkers;
-    room.landlordWinNeed = Math.ceil(totalMarkers / 2);
-  }
-  if (!room.farmerWinNeed) {
-    room.farmerWinNeed = Math.ceil((room.seats.length - room.landlordSeats.length) / 2);
+    if (!room.landlordWinNeed) room.landlordWinNeed = needs.landlordWinNeed;
+    if (!room.farmerWinNeed) room.farmerWinNeed = needs.farmerWinNeed;
   }
 
   let landlordWon = false;
@@ -1385,6 +1535,7 @@ function finishPlayer(room, seat) {
     pushHistory(room, `${landlordWon ? '地主阵营' : '农民阵营'} 达到胜利条件，${name} 本局获胜`);
     applySettlement(room, seat);
     archiveRound(room);
+    scheduleAutoRestart(room);
     return;
   }
 
@@ -1605,6 +1756,14 @@ function autoPlayPhaseAllowed(room, player) {
   return Boolean(player && !player.isBot && AUTO_PLAY_PHASES.has(room.phase));
 }
 
+function clearAutoRestart(room) {
+  if (room.autoRestartTimer) {
+    clearTimeout(room.autoRestartTimer);
+    room.autoRestartTimer = null;
+  }
+  room.autoRestartAt = 0;
+}
+
 function clearAllAutoPlay(room) {
   if (room.autoPlayTimer) {
     clearTimeout(room.autoPlayTimer);
@@ -1616,6 +1775,9 @@ function clearAllAutoPlay(room) {
 
 function disableAutoPlay(room, seat) {
   if (room.autoPlaySeats) room.autoPlaySeats.delete(seat);
+  if (room.keepAutoPlaySeats) room.keepAutoPlaySeats.delete(seat);
+  const hostSeat = room.hostId ? seatOf(room, room.hostId) : -1;
+  if (seat === hostSeat) clearAutoRestart(room);
   if (room.autoPlayPreview && room.autoPlayPreview.seat === seat) {
     if (room.autoPlayTimer) {
       clearTimeout(room.autoPlayTimer);
@@ -1623,6 +1785,29 @@ function disableAutoPlay(room, seat) {
     }
     room.autoPlayPreview = null;
   }
+}
+
+// 主机勾选“保持 AI 托管”后，本局结束 5 秒自动开下一局；取消勾选或有人退出则取消。
+function scheduleAutoRestart(room) {
+  clearAutoRestart(room);
+  if (room.phase !== 'ended') return;
+  const hostSeat = room.hostId ? seatOf(room, room.hostId) : -1;
+  if (hostSeat < 0 || !room.keepAutoPlaySeats || !room.keepAutoPlaySeats.has(hostSeat)) return;
+  const requiredPlayers = modeOf(room).playerCount;
+  if (playerCount(room) !== requiredPlayers || connectedCount(room) !== requiredPlayers) return;
+
+  room.autoRestartAt = Date.now() + AUTO_RESTART_DELAY_MS;
+  room.autoRestartTimer = setTimeout(() => {
+    room.autoRestartTimer = null;
+    room.autoRestartAt = 0;
+    if (room.phase !== 'ended') return;
+    if (!room.keepAutoPlaySeats || !room.keepAutoPlaySeats.has(hostSeat)) return;
+    if (playerCount(room) !== requiredPlayers || connectedCount(room) !== requiredPlayers) return;
+    makeRound(room);
+    pushHistory(room, '保持 AI 托管：自动开始下一局');
+    broadcast(room);
+    scheduleBotTurn(room);
+  }, AUTO_RESTART_DELAY_MS);
 }
 
 // 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
@@ -1841,6 +2026,12 @@ function buildState(room, viewerId) {
   const yourAutoPlay = viewerSeat >= 0 && room.autoPlaySeats
     ? room.autoPlaySeats.has(viewerSeat)
     : false;
+  const canKeepAutoPlay = Boolean(viewerPlayer && !viewerPlayer.isBot && (
+    autoPlayPhaseAllowed(room, viewerPlayer) || room.phase === 'ended'
+  ));
+  const yourKeepAutoPlay = viewerSeat >= 0 && room.keepAutoPlaySeats
+    ? room.keepAutoPlaySeats.has(viewerSeat)
+    : false;
   const preview = room.autoPlayPreview && room.autoPlayPreview.seat === viewerSeat
     ? {
       seat: room.autoPlayPreview.seat,
@@ -1868,18 +2059,34 @@ function buildState(room, viewerId) {
       landlordSlots: mode.landlordSlots,
       farmerHandCount: mode.farmerHandCount,
       landlordGroupSize: mode.landlordGroupSize,
+      landlordWinNeed: mode.landlordWinNeed || null,
+      balance: Boolean(mode.balance),
+      testMode: Boolean(mode.testMode),
       markerFlow: mode.markerFlow,
     },
+    testMode: Boolean(room.testMode),
+    testConfig: room.testMode ? { ...room.testConfig } : null,
+    canEditTestConfig: Boolean(room.testMode && viewerId && room.hostId === viewerId
+      && (room.phase === 'waiting' || room.phase === 'ended')),
+    roundSettings: room.testMode ? {
+      farmerHandCount: mode.farmerHandCount,
+      landlordGroupSize: mode.landlordGroupSize,
+      landlordWinNeed: room.landlordWinNeed || mode.landlordWinNeed || null,
+      farmerWinNeed: room.farmerWinNeed || mode.farmerWinNeed || null,
+      landlordCardsVisible: mode.landlordCardsVisible !== false,
+    } : null,
     phase: room.phase,
     round: room.round,
     viewerId,
     viewerSeat,
     canStart: (room.phase === 'waiting' || room.phase === 'ended')
       && playerCount(room) === requiredPlayers
-      && connectedCount(room) === requiredPlayers,
+      && connectedCount(room) === requiredPlayers
+      && (!room.testMode || room.hostId === viewerId),
     canRestart: room.phase === 'ended'
       && playerCount(room) === requiredPlayers
-      && connectedCount(room) === requiredPlayers,
+      && connectedCount(room) === requiredPlayers
+      && (!room.testMode || room.hostId === viewerId),
     turnSeat: room.turnSeat,
     bidTurnSeat: room.bidTurnSeat,
     landlordSeat: room.landlordSeat,
@@ -1902,13 +2109,16 @@ function buildState(room, viewerId) {
     settlement: room.settlement,
     passCount: room.passCount,
     canAutoPlay,
+    canKeepAutoPlay,
     yourAutoPlay,
+    yourKeepAutoPlay,
     autoPlayPreview: preview,
+    autoRestartAt: room.autoRestartAt || 0,
     bids: room.bids.slice(),
     players,
     yourHand: viewerSeat >= 0 ? room.hands[viewerSeat].map(cloneCard) : [],
-    bottomCards: publicBottomCards(room),
-    landlordGroups: publicLandlordGroups(room),
+    bottomCards: publicBottomCards(room, viewerSeat),
+    landlordGroups: publicLandlordGroups(room, viewerSeat),
     currentCombo: publicCombo(room.currentCombo),
     currentCards: Array.isArray(room.currentCards) ? room.currentCards.map(cloneCard) : [],
     playedCards: room.playedCards.map(cloneCard),
@@ -2030,7 +2240,8 @@ async function handleJoin(req, res) {
     }
     const name = normalizeName(body.name);
     const playerId = normalizePlayerId(body.playerId);
-    const room = getOrCreateRoom(roomCode, body.mode);
+    const wantsTestMode = Boolean(body.testMode);
+    const room = getOrCreateRoom(roomCode, wantsTestMode ? 'six3test' : body.mode);
 
     const existing = room.players.get(playerId);
     if (!existing) {
@@ -2119,6 +2330,7 @@ async function handleLeave(req, res) {
     // 主机退出：整个房间关闭，强制其它人类玩家回到创建房间页面。
     if (room.hostId === playerId) {
       clearAllAutoPlay(room);
+      clearAutoRestart(room);
       if (room.botTimer) {
         clearTimeout(room.botTimer);
         room.botTimer = null;
@@ -2242,12 +2454,70 @@ async function handleAction(req, res) {
         return;
       }
       const enabled = Boolean(body.enabled);
+      const keep = Boolean(body.keep);
       if (enabled) {
         room.autoPlaySeats.add(seat);
+        if (keep) {
+          room.keepAutoPlaySeats.add(seat);
+        } else {
+          room.keepAutoPlaySeats.delete(seat);
+          const hostSeat = room.hostId ? seatOf(room, room.hostId) : -1;
+          if (seat === hostSeat) clearAutoRestart(room);
+        }
         scheduleAutoPlay(room);
       } else {
         disableAutoPlay(room, seat);
       }
+      replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
+      broadcast(room);
+      return;
+    }
+
+    if (action === 'toggleKeepAutoPlay') {
+      if (!autoPlayPhaseAllowed(room, player) && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('当前阶段不能设置保持托管'));
+        return;
+      }
+      const enabled = Boolean(body.enabled);
+      if (enabled) {
+        room.keepAutoPlaySeats.add(seat);
+        if (autoPlayPhaseAllowed(room, player)) {
+          room.autoPlaySeats.add(seat);
+          scheduleAutoPlay(room);
+        } else if (room.phase === 'ended') {
+          scheduleAutoRestart(room);
+        }
+      } else {
+        room.keepAutoPlaySeats.delete(seat);
+        const hostSeat = room.hostId ? seatOf(room, room.hostId) : -1;
+        if (seat === hostSeat) clearAutoRestart(room);
+        if (room.phase === 'ended') disableAutoPlay(room, seat);
+      }
+      replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
+      broadcast(room);
+      return;
+    }
+
+    if (action === 'setTestConfig') {
+      if (!room.testMode) {
+        replyJson(res, 409, jsonError('当前房间不是测试模式'));
+        return;
+      }
+      if (room.hostId !== playerId) {
+        replyJson(res, 403, jsonError('只有主机可以修改测试配置'));
+        return;
+      }
+      if (room.phase !== 'waiting' && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('只能在对局开始前修改测试配置'));
+        return;
+      }
+      try {
+        room.testConfig = normalizeTestConfig(body.config || body, getModeConfig(room.modeId));
+      } catch (error) {
+        replyJson(res, 400, jsonError(error.message));
+        return;
+      }
+      pushHistory(room, `主机设置测试模式：${testConfigSummary(room.testConfig)}`);
       replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
       broadcast(room);
       return;
@@ -2271,6 +2541,10 @@ async function handleAction(req, res) {
     if (action === 'start') {
       if (!(room.phase === 'waiting' || room.phase === 'ended')) {
         replyJson(res, 409, jsonError('当前不能开始新局'));
+        return;
+      }
+      if (room.testMode && room.hostId !== playerId) {
+        replyJson(res, 403, jsonError('测试模式只能由主机开始对局'));
         return;
       }
       const requiredPlayers = modeOf(room).playerCount;
@@ -2514,6 +2788,10 @@ async function handleAction(req, res) {
         replyJson(res, 409, jsonError('当前不能重新开始'));
         return;
       }
+      if (room.testMode && room.hostId !== playerId) {
+        replyJson(res, 403, jsonError('测试模式只能由主机开始下一局'));
+        return;
+      }
       const requiredPlayers = modeOf(room).playerCount;
       if (playerCount(room) !== requiredPlayers || connectedCount(room) !== requiredPlayers) {
         replyJson(res, 409, jsonError(`需要 ${requiredPlayers} 名在线玩家才能重新开始`));
@@ -2655,6 +2933,11 @@ if (require.main === module) {
 }
 
 module.exports = {
+  GAME_MODES,
+  getModeConfig,
+  victoryNeeds,
+  normalizeTestConfig,
+  landlordGroupSizeFor,
   analyzeCombo,
   listCombos,
   canBeat,

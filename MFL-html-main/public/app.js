@@ -27,6 +27,7 @@ const state = {
   turnPromptTimer: null,
   historyScrollTop: 0,
   autoPlayTicker: null,
+  autoRestartTicker: null,
   autoPlayDeadline: 0,
   autoPlaySignature: '',
   debugExpanded: false,
@@ -42,6 +43,8 @@ const API_BASE = (() => {
 const roomInput = $('roomInput');
 const nameInput = $('nameInput');
 const modeInput = $('modeInput');
+const modeHint = $('modeHint');
+const testModeInput = $('testModeInput');
 const debugInput = $('debugInput');
 const joinScreen = $('joinScreen');
 const gameShell = $('gameShell');
@@ -81,6 +84,7 @@ const multiplierLabel = $('multiplierLabel');
 const settlementLabel = $('settlementLabel');
 const scoreBoard = $('scoreBoard');
 const firstPlayerPanel = $('firstPlayerPanel');
+const testConfigPanel = $('testConfigPanel');
 const centerPanel = $('centerPanel');
 const centerColumn = $('centerColumn');
 const debugEntry = $('debugEntry');
@@ -99,6 +103,7 @@ const debugPanel = $('debugPanel');
 const debugHands = $('debugHands');
 const debugToggle = $('debugToggle');
 const autoPlayToggle = $('autoPlayToggle');
+const keepAutoPlayToggle = $('keepAutoPlayToggle');
 const autoplayBar = $('autoplayBar');
 const autoplayTitle = $('autoplayTitle');
 const autoplayCards = $('autoplayCards');
@@ -122,13 +127,27 @@ function loadSaved() {
   const savedPlayerId = localStorage.getItem('ddz_playerId') || '';
   const savedMode = localStorage.getItem('ddz_mode') || 'classic3';
   const savedDebug = localStorage.getItem('ddz_debug') === '1';
+  const savedTestMode = localStorage.getItem('ddz_testmode') === '1';
   if (savedName) nameInput.value = savedName;
   if (savedRoom) roomInput.value = savedRoom;
   if ([...modeInput.options].some((option) => option.value === savedMode)) modeInput.value = savedMode;
+  testModeInput.checked = savedTestMode;
   debugInput.checked = savedDebug;
   state.playerId = savedPlayerId;
   state.name = savedName;
   state.roomCode = savedRoom;
+}
+
+function updateModeHint() {
+  const testMode = Boolean(testModeInput && testModeInput.checked);
+  modeInput.disabled = testMode || Boolean(state.room);
+  if (testMode) {
+    modeHint.textContent = '测试模式：固定 6 人 · 3 副 · 2 地主；创建后不可退出；每局开始前主机可调整农民手牌、地主/农民胜利条件、地主牌是否可见。';
+    modeHint.classList.remove('hidden');
+    return;
+  }
+  const isBalance = modeInput.value === 'six3balance';
+  if (modeHint) modeHint.classList.toggle('hidden', !isBalance);
 }
 
 function setStatus(text) {
@@ -247,9 +266,14 @@ function clearAutoPlayTicker() {
 
 function clearAutoPlayUi() {
   clearAutoPlayTicker();
+  if (state.autoRestartTicker) {
+    window.clearInterval(state.autoRestartTicker);
+    state.autoRestartTicker = null;
+  }
   state.autoPlayDeadline = 0;
   state.autoPlaySignature = '';
   autoPlayToggle.classList.add('hidden');
+  keepAutoPlayToggle.classList.add('hidden');
   autoplayBar.classList.add('hidden');
   autoplayCards.innerHTML = '';
   autoplayCountdown.textContent = '';
@@ -292,7 +316,7 @@ function resetLocalRoom(message = '已退出房间') {
   localStorage.removeItem('ddz_room');
   localStorage.removeItem('ddz_playerId');
   roomInput.value = '';
-  modeInput.disabled = false;
+  updateModeHint();
   roomBadge.textContent = '未加入';
   copyLinkBtn.dataset.share = '';
   copyLinkBtn.disabled = true;
@@ -977,6 +1001,12 @@ function saveHistory() {
   const events = currentRoundEvents(room);
   const mode = room.mode
     ? `${room.mode.playerCount} 人 · ${room.mode.deckCount} 副 · ${room.mode.landlordSlots} 地主`
+      + `${room.mode.balance ? '（平衡性调整）' : ''}`
+      + `${room.mode.testMode
+        ? `（测试模式：手牌${room.mode.farmerHandCount}/地主${room.roundSettings?.landlordWinNeed ?? room.testConfig?.landlordWinNeed ?? 1}`
+          + `/农民${room.farmerWinNeed ?? room.testConfig?.farmerWinNeed ?? 'auto'}`
+          + `/地主牌${room.roundSettings?.landlordCardsVisible === false ? '隐藏' : '可见'}）`
+        : ''}`
     : '-';
   const lines = [
     '斗地主对局记录',
@@ -1069,6 +1099,9 @@ function renderAutoPlay(room) {
   autoPlayToggle.classList.toggle('hidden', !room.canAutoPlay);
   autoPlayToggle.textContent = room.yourAutoPlay ? 'AI托管：开' : 'AI托管：关';
   autoPlayToggle.classList.toggle('selected', Boolean(room.yourAutoPlay));
+  keepAutoPlayToggle.classList.toggle('hidden', !room.canKeepAutoPlay && !room.yourKeepAutoPlay);
+  keepAutoPlayToggle.textContent = room.yourKeepAutoPlay ? '保持托管：开' : '保持托管：关';
+  keepAutoPlayToggle.classList.toggle('selected', Boolean(room.yourKeepAutoPlay));
 
   const preview = room.autoPlayPreview;
   if (!preview) {
@@ -1262,7 +1295,114 @@ function renderHand(cards, animateDeal = false) {
   });
 }
 
+function renderTestConfig(room) {
+  if (!testConfigPanel) return;
+  const show = room.testMode && (room.phase === 'waiting' || room.phase === 'ended');
+  testConfigPanel.classList.toggle('hidden', !show);
+  testConfigPanel.innerHTML = '';
+  if (!show) return;
+
+  const config = room.testConfig || {
+    farmerHandCount: room.mode?.farmerHandCount || 25,
+    landlordWinNeed: 1,
+    farmerWinNeed: 'auto',
+    landlordCardsVisible: true,
+  };
+  const draft = { ...config };
+  const editable = Boolean(room.canEditTestConfig);
+  const playerCount = room.mode?.playerCount || 6;
+  const deckCount = room.mode?.deckCount || 3;
+  const landlordSlots = room.mode?.landlordSlots || 2;
+  const groupSize = (farmerHand) => {
+    const pool = 54 * deckCount - playerCount * farmerHand;
+    return pool > 0 && pool % landlordSlots === 0 ? pool / landlordSlots : null;
+  };
+
+  const title = document.createElement('div');
+  title.className = 'test-config-title';
+  title.textContent = `测试模式 · 下一局配置${editable ? '（主机可改）' : '（由主机设置）'}`;
+  testConfigPanel.appendChild(title);
+
+  const grid = document.createElement('div');
+  grid.className = 'test-config-grid';
+  const push = () => sendAction('setTestConfig', { config: { ...draft } });
+  const addField = (label, node) => {
+    const field = document.createElement('label');
+    field.className = 'test-config-field';
+    const span = document.createElement('span');
+    span.textContent = label;
+    field.appendChild(span);
+    field.appendChild(node);
+    grid.appendChild(field);
+  };
+  const makeSelect = (value, options, onChange) => {
+    const select = document.createElement('select');
+    select.disabled = !editable;
+    for (const option of options) {
+      const node = document.createElement('option');
+      node.value = String(option.value);
+      node.textContent = option.label;
+      select.appendChild(node);
+    }
+    select.value = String(value);
+    select.addEventListener('change', () => {
+      draft[onChange] = select.value;
+      if (onChange === 'farmerHandCount') draft.farmerHandCount = Number(select.value);
+      if (onChange === 'landlordWinNeed') draft.landlordWinNeed = Number(select.value);
+      if (onChange === 'farmerWinNeed') {
+        draft.farmerWinNeed = select.value === 'auto' ? 'auto' : Number(select.value);
+      }
+      if (onChange === 'landlordCardsVisible') draft.landlordCardsVisible = select.value === '1';
+      push();
+    });
+    return select;
+  };
+
+  const handOptions = [23, 24, 25, 26].map((hand) => {
+    const size = groupSize(hand);
+    return { value: hand, label: `${hand} 张（地主组 ${size === null ? '?' : size} 张）` };
+  });
+  addField('农民手牌', makeSelect(config.farmerHandCount, handOptions, 'farmerHandCount'));
+  addField('地主胜利条件', makeSelect(config.landlordWinNeed, [
+    { value: 1, label: '1 个名额（标准）' },
+    { value: 2, label: '2 个名额全部出完' },
+  ], 'landlordWinNeed'));
+  addField('农民胜利条件', makeSelect(config.farmerWinNeed === undefined ? 'auto' : config.farmerWinNeed, [
+    { value: 'auto', label: '自动（普通 2 / 独龙 3）' },
+    { value: 2, label: '固定 2 人' },
+    { value: 3, label: '固定 3 人' },
+  ], 'farmerWinNeed'));
+  addField('地主牌可见', makeSelect(config.landlordCardsVisible === false ? 0 : 1, [
+    { value: 1, label: '可见（选组前公开）' },
+    { value: 0, label: '隐藏（盲选）' },
+  ], 'landlordCardsVisible'));
+  testConfigPanel.appendChild(grid);
+
+  const farmerWinText = config.farmerWinNeed === 'auto' || config.farmerWinNeed === undefined
+    ? '自动（普通 2 人 / 独龙 3 人）'
+    : `${config.farmerWinNeed} 人`;
+  const size = groupSize(config.farmerHandCount);
+  const summary = document.createElement('div');
+  summary.className = 'test-config-summary';
+  summary.textContent = `地主手牌 ${config.farmerHandCount} + ${size === null ? '?' : size} = ${config.farmerHandCount + (size || 0)} 张`
+    + `（独龙 ${config.farmerHandCount} + ${size === null ? '?' : size * 2} = ${config.farmerHandCount + (size || 0) * 2} 张）；`
+    + `地主需 ${config.landlordWinNeed} 个名额；农民需 ${farmerWinText}；地主牌${config.landlordCardsVisible === false ? '隐藏' : '可见'}。`;
+  testConfigPanel.appendChild(summary);
+
+  if (room.phase === 'ended' && room.autoRestartAt) {
+    const seconds = Math.max(0, Math.ceil((room.autoRestartAt - Date.now()) / 1000));
+    const auto = document.createElement('div');
+    auto.className = 'test-config-summary';
+    auto.textContent = `保持 AI 托管已开启：约 ${seconds} 秒后自动开始下一局（主机可取消“保持托管”）。`;
+    testConfigPanel.appendChild(auto);
+  }
+}
+
 function renderActions(room) {
+  if (state.autoRestartTicker && !room.autoRestartAt) {
+    window.clearInterval(state.autoRestartTicker);
+    state.autoRestartTicker = null;
+  }
   actionBar.innerHTML = '';
   firstPlayerPanel.innerHTML = '';
   firstPlayerPanel.classList.add('hidden');
@@ -1278,7 +1418,11 @@ function renderActions(room) {
     const startBtn = document.createElement('button');
     startBtn.type = 'button';
     startBtn.className = 'primary-btn';
-    startBtn.textContent = room.canStart ? '开始对局' : `等待 ${requiredPlayers} 名在线玩家`;
+    if (room.testMode && !room.isHost) {
+      startBtn.textContent = '等待主机开始';
+    } else {
+      startBtn.textContent = room.canStart ? (room.testMode ? '开始对局（应用测试配置）' : '开始对局') : `等待 ${requiredPlayers} 名在线玩家`;
+    }
     startBtn.disabled = !room.canStart;
     startBtn.addEventListener('click', () => sendAction('start'));
     actionBar.appendChild(startBtn);
@@ -1462,6 +1606,25 @@ function renderActions(room) {
     restartBtn.disabled = !room.canRestart;
     restartBtn.addEventListener('click', () => sendAction('restart'));
     actionBar.appendChild(restartBtn);
+    if (room.autoRestartAt) {
+      const tip = document.createElement('div');
+      tip.className = 'subtle';
+      tip.id = 'autoRestartTip';
+      tip.textContent = '保持 AI 托管：即将自动开始下一局';
+      actionBar.appendChild(tip);
+      if (!state.autoRestartTicker) {
+        state.autoRestartTicker = window.setInterval(() => {
+          const node = $('autoRestartTip');
+          if (!node || !state.room?.autoRestartAt) {
+            window.clearInterval(state.autoRestartTicker);
+            state.autoRestartTicker = null;
+            return;
+          }
+          const seconds = Math.max(0, Math.ceil((state.room.autoRestartAt - Date.now()) / 1000));
+          node.textContent = `保持 AI 托管：${seconds} 秒后自动开始下一局`;
+        }, 200);
+      }
+    }
   }
 }
 
@@ -1497,7 +1660,7 @@ function render() {
   roomBadge.textContent = `房间 ${room.roomCode}`;
   const farmerCount = room.mode ? room.mode.playerCount - room.mode.landlordSlots : 0;
   modeLabel.textContent = room.mode
-    ? `${room.mode.playerCount}人 · ${room.mode.deckCount}副 · ${room.mode.landlordSlots} vs ${farmerCount}`
+    ? `${room.mode.playerCount}人 · ${room.mode.deckCount}副 · ${room.mode.landlordSlots} vs ${farmerCount}${room.testMode ? ' · 测试模式' : ''}`
     : '-';
   phaseLabel.textContent = ({
     waiting: '等待开局',
@@ -1553,6 +1716,7 @@ function render() {
 
   renderOpponents(room);
   renderScoreBoard(room);
+  renderTestConfig(room);
   renderPlayedCards(room);
   renderMyChatBubble(room);
   renderLandlordCards(room);
@@ -1710,7 +1874,8 @@ async function joinRoom() {
         name,
         roomCode,
         playerId,
-        mode: modeInput.value,
+        mode: testModeInput.checked ? 'six3test' : modeInput.value,
+        testMode: testModeInput.checked,
         debug: debugInput.checked,
       }),
     });
@@ -1728,6 +1893,7 @@ async function joinRoom() {
     localStorage.setItem('ddz_playerId', data.playerId);
     localStorage.setItem('ddz_name', name);
     localStorage.setItem('ddz_mode', data.state?.mode?.id || modeInput.value);
+    localStorage.setItem('ddz_testmode', testModeInput.checked ? '1' : '0');
     localStorage.setItem('ddz_debug', debugInput.checked ? '1' : '0');
 
     roomInput.value = data.roomCode;
@@ -1806,6 +1972,10 @@ autoPlayToggle.addEventListener('click', () => {
   if (!state.room) return;
   sendAction('toggleAutoPlay', { enabled: !state.room.yourAutoPlay });
 });
+keepAutoPlayToggle.addEventListener('click', () => {
+  if (!state.room) return;
+  sendAction('toggleKeepAutoPlay', { enabled: !state.room.yourKeepAutoPlay });
+});
 cancelAutoPlayBtn.addEventListener('click', () => {
   sendAction('toggleAutoPlay', { enabled: false });
 });
@@ -1815,8 +1985,11 @@ nameInput.addEventListener('keydown', (event) => {
 roomInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') joinRoom();
 });
+modeInput.addEventListener('change', updateModeHint);
+testModeInput.addEventListener('change', updateModeHint);
 
 loadSaved();
+updateModeHint();
 render();
 
 if (state.roomCode && state.playerId && state.name) {

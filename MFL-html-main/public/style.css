@@ -238,6 +238,58 @@ button:disabled {
   outline: none;
 }
 
+.mode-hint {
+  color: var(--accent-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.test-config {
+  border: 1px solid rgba(239, 195, 95, 0.35);
+  border-radius: var(--radius);
+  background: rgba(239, 195, 95, 0.06);
+  padding: 6px 8px;
+  margin: 4px 0 6px;
+}
+
+.test-config-title {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.test-config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+
+.test-config-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.test-config-field select {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.test-config-summary {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+
 .join-actions {
   display: flex;
   gap: 10px;
