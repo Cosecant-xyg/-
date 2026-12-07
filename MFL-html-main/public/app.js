@@ -34,6 +34,11 @@ const state = {
   historyPage: 0,
 };
 
+const API_BASE = (() => {
+  const origin = location.origin;
+  return origin && origin !== 'null' ? origin : 'http://localhost:3000';
+})();
+
 const roomInput = $('roomInput');
 const nameInput = $('nameInput');
 const modeInput = $('modeInput');
@@ -141,9 +146,9 @@ function setActionTip(text, isError = false) {
 }
 
 function escapeRoomUrl(roomCode) {
-  const url = new URL(location.href);
-  url.searchParams.set('room', roomCode);
-  return url.toString();
+  const params = new URLSearchParams(location.search || '');
+  params.set('room', roomCode);
+  return `${API_BASE}${location.pathname || '/'}?${params.toString()}${location.hash || ''}`;
 }
 
 function clearSource() {
@@ -186,8 +191,8 @@ function requestRoomEscapeClose() {
   });
   const beaconBody = new Blob([payload], { type: 'application/json' });
 
-  if (!navigator.sendBeacon || !navigator.sendBeacon('/api/action', beaconBody)) {
-    fetch('/api/action', {
+  if (!navigator.sendBeacon || !navigator.sendBeacon(`${API_BASE}/api/action`, beaconBody)) {
+    fetch(`${API_BASE}/api/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
@@ -297,9 +302,10 @@ function resetLocalRoom(message = '已退出房间') {
   setStatus('等待加入房间');
   setJoinTip(message);
   setActionTip('');
-  const url = new URL(location.href);
-  url.searchParams.delete('room');
-  history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  const params = new URLSearchParams(location.search || '');
+  params.delete('room');
+  const query = params.toString();
+  history.replaceState(null, '', `${location.pathname || '/'}${query ? `?${query}` : ''}${location.hash || ''}`);
   render();
 }
 
@@ -1175,7 +1181,7 @@ async function requestPreview() {
   }
   const seq = state.previewSeq;
   try {
-    const res = await fetch('/api/action', {
+    const res = await fetch(`${API_BASE}/api/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1581,7 +1587,7 @@ async function sendAction(action, extra = {}) {
   setJoinTip(action === 'chat' ? '正在发送消息...' : '正在发送操作...');
   setActionTip(action === 'chat' ? '正在发送消息...' : '正在发送操作...');
   try {
-    const res = await fetch('/api/action', {
+    const res = await fetch(`${API_BASE}/api/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1627,7 +1633,7 @@ async function leaveRoom() {
   setJoinTip('正在退出房间...');
   leaveBtn.disabled = true;
   try {
-    const res = await fetch('/api/leave', {
+    const res = await fetch(`${API_BASE}/api/leave`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ roomCode, playerId }),
@@ -1647,7 +1653,7 @@ async function leaveRoom() {
 function openStream() {
   clearSource();
   const url = `/api/events?roomCode=${encodeURIComponent(state.roomCode)}&playerId=${encodeURIComponent(state.playerId)}`;
-  const source = new EventSource(url);
+  const source = new EventSource(`${API_BASE}${url}`);
   state.source = source;
 
   source.addEventListener('state', (event) => {
@@ -1697,7 +1703,7 @@ async function joinRoom() {
   setJoinTip('正在加入房间...');
   joinBtn.disabled = true;
   try {
-    const res = await fetch('/api/join', {
+    const res = await fetch(`${API_BASE}/api/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
