@@ -274,3 +274,41 @@ Test-NetConnection 140.82.121.3 -Port 443     # True = 可用
 ```powershell
 git remote set-url origin git@github.com:Cosecant-xyg/-.git
 ```
+
+## 12. 故障：push 卡住不动（`credential-helper-selector` 挂起）
+
+**现象**：`git push` 发起后几十秒、几分钟都没有任何输出，也不报错。加 `GIT_TRACE=1` 能看到它停在：
+
+```
+run_command: 'git credential-helper-selector get'
+```
+
+**原因**：本机系统级配置是 `credential.helper=helper-selector`（Git for Windows 的凭据助手选择器），它会弹一个交互式选择框；在没有交互窗口的会话里就永远等下去。把 `credential.helperselector.selected` 设成 `wincred` 也不一定绕得过去。
+
+**先确认凭据本身没坏**（直接问 wincred，不需要网络）：
+
+```powershell
+"protocol=https`nhost=github.com`n" | & "E:\Tools\PortableGit\ucrt64\libexec\git-core\git-credential-wincred.exe" get
+# 能打印 username=WessexQin / password=... 说明凭据在
+```
+
+**绕过办法**：push 时显式清空 helper 列表，再直接指定 wincred 的可执行文件（已验证可用）：
+
+```powershell
+git -c credential.helper= `
+    -c credential.helper="E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe" `
+    push -u origin <分支名>
+```
+
+想省事可以给这个仓库固定下来（注意第一条是清空系统级 helper）：
+
+```powershell
+git config --local --add credential.helper ""
+git config --local --add credential.helper "E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe"
+```
+
+**如果是 401 / 提示登录**，那才是凭据过期：打开“Windows 凭据管理器”，更新 `git:https://github.com` 那条（用 GitHub 的 Personal Access Token 当密码）。可以用 API 快速验证 token 是否有效：
+
+```powershell
+curl.exe -s -o NUL -w "%{http_code}" -u "WessexQin:<token>" https://api.github.com/user   # 200 = 有效
+```

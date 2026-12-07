@@ -2,7 +2,7 @@
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
  task/gameplay-ui-host-rules
-**最近更新**：2026-12-07 16:05（Asia/Shanghai）  
+**最近更新**：2026-12-07 16:35（Asia/Shanghai）  
  main
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
@@ -112,6 +112,7 @@ git push
 | `docs/规则基线-已确认.md` | **v3 权威规则基线**：玩法、胜利、炸弹、AI 相关结论 | 规则冲突时以此为准 |
 | `docs/概率模拟-标准局面.md` | 标准局面星炸/王炸概率表、1 王≈2 星规则说明 | 概率与平衡参考 |
 | `docs/AI训练-标准局面-v3.md` | **当前 AI v3 报告**：记牌器特征、角色模型、10000 局纯 AI 胜率 | AI 状态以此为准 |
+| `docs/AI实战复盘与训练建议-2026-12-07.md` | **实战复盘 + 训练方向**：12/16/20 三局（全程 AI 托管）暴露的 6 类缺陷（D1-D6）、修复方案、可验收指标、golden replay 用例 | 改 `ai/policy.js` 前先读 |
 | `docs/GIT-协作指南.md` | git 新手手册：日常循环、同步场景、冲突处理、救命命令 | **协作流程以此为准** |
 | `balance-2026-12-07/` | 平衡性配置实验包：报告、脚本与配置 | 结果 JSON 为生成物，不入库 |
 | `replays/` | **历史对局复盘工具**：`replay.js` + `replay.cmd` + `README.md`；把游戏导出的 .txt 放进来即可复原手牌与逐手过程 | 记录 `.txt` 为个人数据，默认不入库（见 2.7） |
@@ -458,6 +459,7 @@ dealStandard
 - 终局搜索只做自己手牌的 3 步规划；采样搜索实验未超过现策略，未接入。
 - 训练脚本会写 JSON；更新后重启服务端/重新加载 AI。
 - 标准局面地主明显强势；10000 局自博弈是后续平衡调整的基线。
+- **已知策略缺陷（2026-12-07 实战复盘，D1-D6：终局排序、拆炸、炸弹平权、过牌不入评分、威胁判断、只看下家）与修复方案/验收指标见 `docs/AI实战复盘与训练建议-2026-12-07.md`；改 `policy.js` 前先读该文件第 3-6 节。**
 
 ---
 
@@ -501,6 +503,7 @@ $env:PORT='3999'; node server.js
 12. **声明 UI 依赖 `preview` + `declaredKey`**：不要绕过声明直接出同点多解释牌。
 13. **`playedCards` 只在房间内存中**：没有持久化；AI 依赖它做公开信息。
 14. **4 星炸在 3 副牌中极常见**：炸弹倍率/平衡需谨慎。
+15. **`git push` 卡住不动**（无输出、不报错）：本机系统级 `credential.helper=helper-selector` 在等交互窗口。用 `git -c credential.helper= -c credential.helper="E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe" push ...` 绕开，详见 `docs/GIT-协作指南.md` 第 12 节。
 
 ---
 
