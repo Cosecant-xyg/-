@@ -4,6 +4,19 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const { kingPower, starPower } = require('./config/bomb-rules');
+const {
+  BASE_SCORE,
+  createRoundScore,
+  applyPlayScore,
+  computeSettlement,
+} = require('./game/scoring');
+const {
+  FINISH_TRICK_POLICY,
+  canBeatFinishedPlay,
+  requiredPasses,
+  leaderAfterPass,
+} = require('./game/finish-trick');
+const seats = require('./room/seats');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = __dirname;
@@ -11,11 +24,9 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 
 const rooms = new Map();
 const INITIAL_SCORE = 100;
-const BASE_SCORE = 10;
 const CHAT_VISIBLE_MS = 10000;
 const MAX_CHAT_MESSAGES = 24;
 const MAX_CHAT_LENGTH = 80;
-const BOT_NAMES = ['模拟用户 A', '模拟用户 B'];
 const BOT_ACTION_DELAY_MS = 650;
 const AUTO_PLAY_DELAY_MS = 3000;
 const AUTO_RESTART_DELAY_MS = 5000;
@@ -290,6 +301,10 @@ function createRoom(code, modeId = 'classic3') {
     passCount: 0,
     winnerSeat: null,
     baseScore: BASE_SCORE,
+    scoreState: createRoundScore(BASE_SCORE),
+    roundScore: BASE_SCORE,
+    roundStartScores: Array(mode.playerCount).fill(INITIAL_SCORE),
+    cardsPlayed: Array(mode.playerCount).fill(0),
     multiplier: 1,
     bombCount: 0,
     landlordMarkerTotal: 0,
@@ -303,6 +318,8 @@ function createRoom(code, modeId = 'classic3') {
     roundArchives: [],
     roundArchived: 0,
     hostId: null,
+    kickedIds: new Set(),
+    botSerial: 0,
     botTimer: null,
     autoPlaySeats: new Set(),
     keepAutoPlaySeats: new Set(),
@@ -451,12 +468,13 @@ function pushHistory(room, text, event = null) {
 
 function addSimulatedUsers(room) {
   let added = 0;
-  let botIndex = [...room.players.values()].filter((player) => player.isBot).length;
 
   for (let seat = 0; seat < room.seats.length && playerCount(room) < modeOf(room).playerCount; seat += 1) {
     if (room.seats[seat]) continue;
-    const name = BOT_NAMES[botIndex] || `模拟用户 ${botIndex + 1}`;
-    const id = `bot-${room.code}-${seat}`;
+    room.botSerial = (room.botSerial || 0) + 1;
+    // 统一为“模拟用户 1/2/...”，两位数（如 11）也能正常显示；序列只增不减，避免同名。
+    const name = `模拟用户 ${room.botSerial}`;
+    const id = `bot-${room.code}-${room.botSerial}`;
     room.seats[seat] = id;
     room.players.set(id, {
       id,
@@ -469,7 +487,6 @@ function addSimulatedUsers(room) {
     });
     pushHistory(room, `${name} 加入了房间`);
     added += 1;
-    botIndex += 1;
   }
 
   return added;
@@ -500,6 +517,8 @@ function pushChatMessage(room, player, text) {
 
 function resetRoundScoring(room) {
   room.baseScore = BASE_SCORE;
+  room.scoreState = createRoundScore(BASE_SCORE);
+  room.roundScore = BASE_SCORE;
   room.multiplier = 1;
   room.bombCount = 0;
   room.landlordMarkerTotal = 0;
@@ -511,25 +530,36 @@ function resetRoundScoring(room) {
 }
 
 function applySettlement(room, winnerSeat) {
-  if (!room.landlordSeats.length) return null;  const unitScore = room.baseScore * room.multiplier;
+  if (!room.landlordSeats.length) return null;
   const landlordWon = isLandlordSeat(room, winnerSeat);
   const landlords = room.landlordSeats.slice();
   const farmers = farmerSeats(room);
-  const deltas = Array(room.seats.length).fill(0);
-  const landlordShare = unitScore * farmers.length / landlords.length;
-
-  for (const seat of landlords) {
-    deltas[seat] = landlordWon ? landlordShare : -landlordShare;
-  }
-  for (const seat of farmers) {
-    deltas[seat] = landlordWon ? -unitScore : unitScore;
-  }
-
+  const winnerSeats = landlordWon ? landlords : farmers;
+  const loserSeats = landlordWon ? farmers : landlords;
+  const remainingCards = room.seats.map((_, seat) => (room.hands[seat] || []).length);
+  const result = computeSettlement({
+    poolScore: room.scoreState.total,
+    seatCount: room.seats.length,
+    winnerSeats,
+    loserSeats,
+    finishedOrder: room.finishedOrder,
+    cardsPlayed: room.cardsPlayed,
+    remainingCards,
+  });
+  const deltas = result.deltas;
+  const startScores = room.roundStartScores.slice();
+  const playerIds = room.seats.slice();
+  const endScores = room.seats.map((_, seat) => {
+    const playerId = room.seats[seat];
+    const player = playerId ? room.players.get(playerId) : null;
+    return player ? player.score : INITIAL_SCORE;
+  });
   for (let seat = 0; seat < room.seats.length; seat += 1) {
     const playerId = room.seats[seat];
     const player = playerId ? room.players.get(playerId) : null;
     if (player) {
       player.score = (Number.isFinite(player.score) ? player.score : INITIAL_SCORE) + deltas[seat];
+      endScores[seat] = player.score;
     }
   }
 
@@ -539,8 +569,17 @@ function applySettlement(room, winnerSeat) {
     baseScore: room.baseScore,
     multiplier: room.multiplier,
     bombCount: room.bombCount,
-    unitScore,
+    unitScore: result.poolScore,
+    poolScore: result.poolScore,
     deltas,
+    winnerWeights: result.winnerWeights,
+    loserWeights: result.loserWeights,
+    finishBonus: result.finishBonus,
+    cardsPlayed: room.cardsPlayed.slice(),
+    finishedOrder: room.finishedOrder.slice(),
+    playerIds,
+    startScores,
+    endScores,
   };
 
   const summary = deltas
@@ -548,13 +587,14 @@ function applySettlement(room, winnerSeat) {
     .join('，');
   pushHistory(
     room,
-    `本局结算：底分 ${room.baseScore}，倍率 x${room.multiplier}，${landlordWon ? '地主阵营获胜' : '农民阵营获胜'}，${summary}`,
+    `本局结算：本局总分 ${formatScore(result.poolScore)}，倍率 x${formatScore(room.multiplier)}，`
+      + `${landlordWon ? '地主阵营获胜' : '农民阵营获胜'}，${summary}`,
     {
       type: 'victory',
       camp: landlordWon ? '地主' : '农民',
       winnerSeat,
       name: seatPlayerName(room, winnerSeat),
-      unitScore,
+      unitScore: result.poolScore,
     },
   );
   return room.settlement;
@@ -607,13 +647,22 @@ function archiveRound(room) {
       ? room.seats.map((playerId, seat) => {
         if (!playerId) return null;
         const player = room.players.get(playerId);
+        const settlement = room.settlement;
+        const participated = Boolean(settlement && settlement.playerIds
+          && settlement.playerIds[seat] === playerId);
         return {
+          id: playerId,
           seat,
           name: player ? player.name : seatPlayerName(room, seat),
           role: isLandlordSeat(room, seat) ? '地主' : '农民',
           entitlement: room.landlordEntitlements[seat] || 0,
           isBot: Boolean(player && player.isBot),
           score: player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE,
+          roundStartScore: participated ? settlement.startScores[seat] : (player ? player.score : INITIAL_SCORE),
+          roundDelta: participated ? settlement.deltas[seat] : null,
+          cardsPlayed: participated ? settlement.cardsPlayed[seat] : (room.cardsPlayed[seat] || 0),
+          finishBonus: participated ? settlement.finishBonus[seat] : 0,
+          remainingCards: (room.hands[seat] || []).length,
           finishedPosition: room.finishedOrder.includes(seat)
             ? room.finishedOrder.indexOf(seat) + 1
             : null,
@@ -1320,6 +1369,11 @@ function makeRound(room) {
   room.winnerSeat = null;
   setLandlordSeats(room, []);
   resetRoundScoring(room);
+  room.roundStartScores = room.seats.map((playerId) => {
+    const player = playerId ? room.players.get(playerId) : null;
+    return player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE;
+  });
+  room.cardsPlayed = Array(seatCount).fill(0);
   room.currentCombo = null;
   room.currentCards = [];
   room.playedCards = [];
@@ -1424,6 +1478,11 @@ function resetToWaiting(room) {
   room.currentCombo = null;
   room.currentCards = [];
   room.playedCards = [];
+  room.cardsPlayed = Array(seatCount).fill(0);
+  room.roundStartScores = room.seats.map((playerId) => {
+    const player = playerId ? room.players.get(playerId) : null;
+    return player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE;
+  });
   room.lastPlaySeat = null;
   room.passCount = 0;
   room.winnerSeat = null;
@@ -1540,12 +1599,22 @@ function finishPlayer(room, seat) {
   }
 
   const nextSeat = nextUnfinishedSeat(room, seat);
-  room.currentCombo = null;
-  room.currentCards = [];
-  room.lastPlaySeat = null;
+  if (!FINISH_TRICK_POLICY.keepLastPlay) {
+    room.currentCombo = null;
+    room.currentCards = [];
+    room.lastPlaySeat = null;
+    room.passCount = 0;
+    room.turnSeat = nextSeat;
+    pushHistory(room, `对局尚未结束，由 ${seatPlayerName(room, nextSeat)} 重新领出任意合法牌型`);
+    return;
+  }
+  // 保留最后一手：其他玩家仍可按正常规则接牌；一圈都不要时由下家领出。
   room.passCount = 0;
   room.turnSeat = nextSeat;
-  pushHistory(room, `对局尚未结束，由 ${seatPlayerName(room, nextSeat)} 重新领出任意合法牌型`);
+  pushHistory(
+    room,
+    `${name} 已出完，最后一手保留在桌面；其余玩家可继续接牌，全部不要时由 ${seatPlayerName(room, nextSeat)} 领出`,
+  );
 }
 
 function commitPlay(room, player, cards, combo) {
@@ -1555,8 +1624,12 @@ function commitPlay(room, player, cards, combo) {
   room.currentCombo = combo;
   room.currentCards = cards.map(cloneCard);
   room.playedCards.push(...cards.map(cloneCard));
+  room.cardsPlayed[seat] = (room.cardsPlayed[seat] || 0) + cards.length;
   room.lastPlaySeat = seat;
   room.passCount = 0;
+  const scoreEffect = applyPlayScore(room.scoreState, combo);
+  room.roundScore = room.scoreState.total;
+  room.multiplier = room.scoreState.multiplier;
   pushHistory(room, `${player.name} 出了 ${combo.label}：${formatCards(cards)}`, {
     type: 'play',
     seat,
@@ -1567,8 +1640,15 @@ function commitPlay(room, player, cards, combo) {
   });
   if (combo.type === 'bomb') {
     room.bombCount += 1;
-    room.multiplier *= 2;
-    pushHistory(room, `${combo.label} 翻倍，当前倍率 x${room.multiplier}`);
+    pushHistory(
+      room,
+      `${combo.label} 触发 ×${formatScore(scoreEffect.factor)}，当前倍率 x${formatScore(room.multiplier)}，本局总分 ${formatScore(room.roundScore)}`,
+    );
+  } else if (scoreEffect.added) {
+    pushHistory(
+      room,
+      `${combo.label} +${scoreEffect.added} 分，本局总分 ${formatScore(room.roundScore)}`,
+    );
   }
   recordLowCardChanges(room);
 
@@ -1582,13 +1662,19 @@ function commitPlay(room, player, cards, combo) {
 function commitPass(room, player) {
   room.passCount += 1;
   pushHistory(room, `${player.name} 选择不要`);
-  const requiredPasses = Math.max(1, unfinishedSeats(room).length - 1);
-  if (room.passCount >= requiredPasses) {
+  const activeSeats = unfinishedSeats(room);
+  const required = requiredPasses(activeSeats, room.lastPlaySeat);
+  if (room.passCount >= required) {
+    const leader = leaderAfterPass(
+      activeSeats,
+      room.lastPlaySeat,
+      (seat) => nextUnfinishedSeat(room, seat),
+    );
     room.currentCombo = null;
     room.currentCards = [];
     room.passCount = 0;
-    room.turnSeat = room.lastPlaySeat;
-    pushHistory(room, `其余 ${requiredPasses} 家都不要，轮到上一个出牌的人重新出牌`);
+    room.turnSeat = leader;
+    pushHistory(room, `其余 ${required} 家都不要，轮到 ${seatPlayerName(room, leader)} 重新出牌`);
   } else {
     room.turnSeat = nextUnfinishedSeat(room, player.seat);
   }
@@ -1972,6 +2058,12 @@ function buildState(room, viewerId) {
       };
     }
     const player = room.players.get(playerId);
+    const settlement = room.settlement;
+    const settlementSeat = settlement && Array.isArray(settlement.playerIds)
+      ? settlement.playerIds.indexOf(playerId)
+      : -1;
+    const participated = settlementSeat >= 0;
+    const score = player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE;
     return {
       seat,
       id: playerId,
@@ -1987,7 +2079,11 @@ function buildState(room, viewerId) {
       isYou: playerId === viewerId,
       isBot: Boolean(player && player.isBot),
       isDebug: Boolean(player && player.isDebug),
-      score: player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE,
+      score,
+      roundStartScore: participated ? settlement.startScores[settlementSeat] : score,
+      roundDelta: participated ? settlement.deltas[settlementSeat] : null,
+      cardsPlayed: participated ? settlement.cardsPlayed[settlementSeat] : (room.cardsPlayed[seat] || 0),
+      finishBonus: participated ? settlement.finishBonus[settlementSeat] : 0,
     };
   });
   pruneChatMessages(room);
@@ -2087,6 +2183,11 @@ function buildState(room, viewerId) {
       && playerCount(room) === requiredPlayers
       && connectedCount(room) === requiredPlayers
       && (!room.testMode || room.hostId === viewerId),
+    canManageRoom: Boolean(viewerId && room.hostId === viewerId
+      && (room.phase === 'waiting' || room.phase === 'ended')),
+    canSwitchSeat: Boolean(viewerPlayer && !viewerPlayer.isBot
+      && (room.phase === 'waiting' || room.phase === 'ended')
+      && seats.findEmptySeat(room) >= 0),
     turnSeat: room.turnSeat,
     bidTurnSeat: room.bidTurnSeat,
     landlordSeat: room.landlordSeat,
@@ -2099,6 +2200,7 @@ function buildState(room, viewerId) {
     finishedOrder: room.finishedOrder.slice(),
     winnerSeat: room.winnerSeat,
     baseScore: room.baseScore,
+    roundScore: room.roundScore,
     multiplier: room.multiplier,
     bombCount: room.bombCount,
     landlordMarkerTotal: room.landlordMarkerTotal,
@@ -2244,9 +2346,13 @@ async function handleJoin(req, res) {
     const room = getOrCreateRoom(roomCode, wantsTestMode ? 'six3test' : body.mode);
 
     const existing = room.players.get(playerId);
+    if (room.kickedIds && room.kickedIds.has(playerId)) {
+      replyJson(res, 403, jsonError('你已被主机移出该房间，不能再次加入'));
+      return;
+    }
     if (!existing) {
-      if (room.phase !== 'waiting') {
-        replyJson(res, 409, jsonError('对局已经开始，不能加入新玩家'));
+      if (room.phase !== 'waiting' && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('对局进行中，不能加入新玩家；请等待本局结束'));
         return;
       }
 
@@ -2260,7 +2366,7 @@ async function handleJoin(req, res) {
       }
 
       if (seat === -1) {
-        replyJson(res, 409, jsonError('房间已满'));
+        replyJson(res, 409, jsonError('房间已满；请主机先在“房间管理”中删除一个 AI 或踢出一名玩家'));
         return;
       }
 
@@ -2280,7 +2386,8 @@ async function handleJoin(req, res) {
         joinedAt: Date.now(),
       });
       if (!room.hostId) room.hostId = playerId;
-      pushHistory(room, `${name} 加入了房间`);
+      if (room.phase === 'ended') clearAutoRestart(room);
+      pushHistory(room, `${name} 加入了房间${room.phase === 'ended' ? '（下一局开始前）' : ''}`);
     } else {
       existing.name = name;
       existing.connected = true;
@@ -2406,10 +2513,17 @@ function cardsFromIds(room, seat, ids) {
   return { cards };
 }
 
+function canBeatCurrent(room, combo) {
+  if (room.lastPlaySeat !== null && room.finishedSeats.includes(room.lastPlaySeat)) {
+    return canBeatFinishedPlay(combo, room.currentCombo, canBeat);
+  }
+  return canBeat(combo, room.currentCombo);
+}
+
 function comboOptions(room, combos) {
   return combos.map((combo) => ({
     ...publicCombo(combo),
-    beatsCurrent: canBeat(combo, room.currentCombo),
+    beatsCurrent: canBeatCurrent(room, combo),
   }));
 }
 
@@ -2498,6 +2612,100 @@ async function handleAction(req, res) {
       return;
     }
 
+    if (action === 'moveSeat') {
+      if (room.phase !== 'waiting' && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('只能在对局开始前或下一局发牌前换座'));
+        return;
+      }
+      if (player.isBot) {
+        replyJson(res, 403, jsonError('机器人不能自己换座'));
+        return;
+      }
+      const targetSeat = Number(body.targetSeat);
+      const error = seats.moveToEmpty(room, seat, targetSeat);
+      if (error) {
+        replyJson(res, 400, jsonError(error));
+        return;
+      }
+      room.turnSeat = null;
+      clearAutoRestart(room);
+      pushHistory(room, `${player.name} 换到第 ${targetSeat + 1} 号座位`);
+      replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
+      broadcast(room);
+      return;
+    }
+
+    if (action === 'adminMoveSeat') {
+      if (room.hostId !== playerId) {
+        replyJson(res, 403, jsonError('只有主机可以调整座位'));
+        return;
+      }
+      if (room.phase !== 'waiting' && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('只能在对局开始前或下一局发牌前调整座位'));
+        return;
+      }
+      const fromSeat = Number(body.fromSeat);
+      const targetSeat = Number(body.targetSeat);
+      const error = body.swap
+        ? seats.swapSeats(room, fromSeat, targetSeat)
+        : seats.moveToEmpty(room, fromSeat, targetSeat);
+      if (error) {
+        replyJson(res, 400, jsonError(error));
+        return;
+      }
+      room.turnSeat = null;
+      clearAutoRestart(room);
+      pushHistory(room, `主机调整座位：${fromSeat + 1} 号与 ${targetSeat + 1} 号${body.swap ? '交换' : '移动'}`);
+      replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
+      broadcast(room);
+      return;
+    }
+
+    if (action === 'adminKick') {
+      if (room.hostId !== playerId) {
+        replyJson(res, 403, jsonError('只有主机可以移除玩家'));
+        return;
+      }
+      if (room.phase !== 'waiting' && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('只能在对局开始前或下一局发牌前移除玩家'));
+        return;
+      }
+      const targetSeat = Number(body.seat);
+      if (targetSeat === seat) {
+        replyJson(res, 400, jsonError('不能移除自己；关闭房间请点“退出房间”'));
+        return;
+      }
+      const targetId = room.seats[targetSeat];
+      const targetPlayer = targetId ? room.players.get(targetId) : null;
+      if (!targetPlayer) {
+        replyJson(res, 404, jsonError('这个座位没有人'));
+        return;
+      }
+      clearAutoRestart(room);
+      disableAutoPlay(room, targetSeat);
+      const targetStream = targetId ? room.sse.get(targetId) : null;
+      const targetName = targetPlayer.name;
+      const isBot = Boolean(targetPlayer.isBot);
+      seats.clearSeat(room, targetSeat);
+      if (!isBot && targetId) room.kickedIds.add(targetId);
+      room.turnSeat = null;
+      pushHistory(room, `主机移除了 ${targetName}${isBot ? '（AI）' : ''}`);
+      if (targetStream && !targetStream.writableEnded) {
+        try {
+          sendEvent(targetStream, 'kicked', {
+            message: `你已被主机移出房间`,
+            name: targetName,
+          });
+          targetStream.end();
+        } catch (error) {
+          // ignore closed stream
+        }
+      }
+      replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
+      broadcast(room);
+      return;
+    }
+
     if (action === 'setTestConfig') {
       if (!room.testMode) {
         replyJson(res, 409, jsonError('当前房间不是测试模式'));
@@ -2524,8 +2732,8 @@ async function handleAction(req, res) {
     }
 
     if (action === 'addBots') {
-      if (room.phase !== 'waiting') {
-        replyJson(res, 409, jsonError('只有等待开局时才能添加模拟用户'));
+      if (room.phase !== 'waiting' && room.phase !== 'ended') {
+        replyJson(res, 409, jsonError('只有等待开局或下一局发牌前才能添加模拟用户'));
         return;
       }
       const added = addSimulatedUsers(room);
@@ -2533,6 +2741,7 @@ async function handleAction(req, res) {
         replyJson(res, 409, jsonError('房间已经满了'));
         return;
       }
+      clearAutoRestart(room);
       replyJson(res, 200, { ok: true, added, state: buildState(room, playerId) });
       broadcast(room);
       return;
@@ -2748,7 +2957,7 @@ async function handleAction(req, res) {
         return;
       }
 
-      if (!canBeat(combo, room.currentCombo)) {
+      if (!canBeatCurrent(room, combo)) {
         replyJson(res, 400, jsonError('这手牌压不过上家'));
         return;
       }
@@ -2894,6 +3103,16 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && pathname === '/scoreboard.js') {
+    serveFile(res, path.join(PUBLIC_DIR, 'scoreboard.js'));
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/room-admin.js') {
+    serveFile(res, path.join(PUBLIC_DIR, 'room-admin.js'));
+    return;
+  }
+
   if (req.method === 'GET' && pathname === '/style.css') {
     serveFile(res, path.join(PUBLIC_DIR, 'style.css'));
     return;
@@ -2938,6 +3157,8 @@ module.exports = {
   victoryNeeds,
   normalizeTestConfig,
   landlordGroupSizeFor,
+  canBeatCurrent,
+  FINISH_TRICK_POLICY,
   analyzeCombo,
   listCombos,
   canBeat,

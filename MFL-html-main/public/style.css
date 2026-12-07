@@ -2406,3 +2406,220 @@ body {
   }
 }
 
+
+/* 2026-12: 模块化新增 UI */
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.score-formula {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.score-formula .score-start,
+.score-formula .score-op {
+  color: var(--muted);
+}
+
+.score-formula .positive,
+.scoreboard-delta.positive,
+.scoreboard-card-total.positive,
+.score-end.positive {
+  color: var(--accent-2);
+}
+
+.score-formula .negative,
+.scoreboard-delta.negative,
+.scoreboard-card-total.negative,
+.score-end.negative {
+  color: var(--danger);
+}
+
+.score-formula .zero,
+.scoreboard-delta.zero,
+.scoreboard-card-total.zero,
+.score-end.zero {
+  color: var(--muted);
+}
+
+.score-formula .score-end {
+  font-weight: 800;
+}
+
+.scoreboard-dialog {
+  width: min(1000px, 96vw);
+}
+
+.scoreboard-summary {
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+}
+
+.scoreboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.scoreboard-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.scoreboard-card.current {
+  border-color: rgba(239, 195, 95, 0.55);
+}
+
+.scoreboard-card-name {
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+
+.scoreboard-card-record {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.scoreboard-card-total {
+  margin-top: 4px;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.scoreboard-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.scoreboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.scoreboard-table th,
+.scoreboard-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.scoreboard-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #2c5742;
+  color: var(--accent);
+}
+
+.scoreboard-table .scoreboard-round {
+  color: var(--muted);
+  text-align: left;
+}
+
+.scoreboard-delta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.scoreboard-delta.muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.room-admin-dialog {
+  width: min(900px, 96vw);
+}
+
+.room-admin-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.room-admin-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.room-admin-seat {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.room-admin-seat.you {
+  border-color: rgba(239, 195, 95, 0.55);
+}
+
+.room-admin-seat.empty {
+  border-style: dashed;
+  opacity: 0.9;
+}
+
+.room-admin-seat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.room-admin-seat-head b {
+  font-size: 13px;
+}
+
+.room-admin-seat-head .subtle {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.room-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.room-admin-tip {
+  color: var(--accent);
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.room-admin-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+@media (max-width: 760px) {
+  .top-left {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .scoreboard-cards {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}

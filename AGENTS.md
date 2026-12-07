@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-07 20:05（Asia/Shanghai）  
+**最近更新**：2026-12-08 01:05（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -11,10 +11,10 @@
 
 - 游戏：6 人 / 3 副牌 / 2 个地主标记的多人斗地主，局域网 HTTP + SSE。
 - 已实现模式：`classic3`、`five2`、`six3`、`six2`、`six3balance`（6 人 · 3 副 · 2 地主 · 平衡性调整）、`six3test`（6 人 · 3 副 · 2 地主 · 测试模式）；**7~12 人模式尚未实现**。
-- 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利。
+- 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利、**边打边算计分**、**出完牌后最后一手继续接牌**。
 - AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型（v4，46 维）+ **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入 PIMC（配对旧策略两阵营各 +5.33pp），v4 价值模型准确率 79.4%/75.6%、强度持平略升。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
-- 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主选牌阶段起可开关，地主选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
+- 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主选牌阶段起可开关，地主选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
 - 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；重复副本已清理，文档集中在 `docs/`；`balance-2026-12-07/` 只保留报告、脚本与配置；对局记录不入库，统一放 `replays/` 并用其中的 `replay.js` 复原。
 - 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
@@ -63,7 +63,11 @@ node test/bomb-cross.test.js
 node test/ai.test.js
 node test/policy-regression.test.js
 node test/pimc.test.js
+node test/value.test.js
 node test/mode-config.test.js
+node test/scoring.test.js
+node test/finish-trick.test.js
+node test/seats.test.js
 ```
 
 ### 1.3 AI 训练/评估
@@ -135,6 +139,11 @@ git push
 | `MFL-html-main/public/index.html` | 页面结构：顶部玩家、左记牌板、中状态/出牌/计分、右地主牌/调试/历史、底部手牌 | UI v3 |
 | `MFL-html-main/public/app.js` | 前端逻辑：加入、出牌、声明、胜利、炸弹动画、记牌板、历史、保存、轮次提示、调试面板、AI 托管 | 主前端 |
 | `MFL-html-main/public/style.css` | 页面样式、声明面板、一屏布局、记牌板、历史滚动、调试面板、托管预览、轮次提示 | 主样式 |
+| `MFL-html-main/game/scoring.js` | 边打边算计分：星炸/王炸倍率、顺子/连对/飞机/N带M 加分、出完奖励、胜负分配 | 纯函数，可单测 |
+| `MFL-html-main/game/finish-trick.js` | 出完牌后最后一手接牌策略：是否保留、炸弹能否压、pass 计数、领出者 | 纯函数；`FINISH_TRICK_POLICY` 为开关 |
+| `MFL-html-main/room/seats.js` | 座位纯函数：换到空位、交换、清空座位、同步玩家 seat | 不处理 SSE/广播 |
+| `MFL-html-main/public/scoreboard.js` | 计分榜弹窗：局 × 玩家表格、胜局/胜率汇总 | 独立 modal |
+| `MFL-html-main/public/room-admin.js` | 主机房间管理 / 自助换座弹窗 | 独立 modal |
 | `MFL-html-main/start.ps1` | Windows 启动脚本（默认 3000） | 会检查 Node/端口/打印局域网地址 |
 | `MFL-html-main/package.json` | 依赖/脚本（start/test/probability/AI） | 无第三方依赖 |
 | `MFL-html-main/.gitignore` | 原项目忽略规则 | 没有 `.git` |
@@ -174,7 +183,11 @@ git push
 | `test/ai.test.js` | 标准局面发牌、手牌数、胜利阈值、合法出牌生成、10 局自博弈、手牌评估 |
 | `test/policy-regression.test.js` | 策略回归：终局 1 张封锁（G12-1/G20-1/P2-1）、不拆炸接小牌（G20-2）、弱炸优先（D3）、非紧迫不炸（D5-1） |
 | `test/pimc.test.js` | 终局 PIMC：世界采样、合法出牌、同局面可复现、单次决策耗时上限 |
+| `test/value.test.js` | 价值模型 46 维特征与权重匹配（地主/农民各一份） |
 | `test/mode-config.test.js` | 模式配置：各模式发牌总数守恒、`six3balance`/`six3test` 参数、测试模式 23~26 张对应地主组 12/9/6/3、显式胜场阈值覆盖 |
+| `test/scoring.test.js` | 边打边算计分：炸弹倍率、结构加分、出完奖励、胜败分配零和、四舍五入 |
+| `test/finish-trick.test.js` | 出完牌接牌：pass 数、领出者、炸弹/王炸策略开关 |
+| `test/seats.test.js` | 换座/交换/清空座位的纯函数 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -334,7 +347,7 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 |---|---|
 | `start` | 开始对局（要求满员在线） |
 | `bid` | 叫分（classic3） |
-| `addBots` | 补齐模拟用户 |
+| `addBots` | 补齐模拟用户；`waiting` 或 `ended` 均可，删 AI 后可直接补回 |
 | `assignLandlord` | 多标记玩家指定/保留名额 |
 | `claimLandlordGroup` | 地主认领一组地主牌 |
 | `selectFirstPlayer` | 地主决定首家 |
@@ -342,13 +355,16 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 | `pass` | 不要 |
 | `toggleAutoPlay` | 开/关人类玩家 AI 托管；body：`enabled`、可选 `keep` |
 | `toggleKeepAutoPlay` | 开/关“保持 AI 托管”；body：`enabled`；允许在 `ended` 阶段取消自动开局 |
+| `moveSeat` | 玩家自助换到空位；body：`targetSeat`；仅 `waiting/ended` |
+| `adminMoveSeat` | 主机移动/交换座位；body：`fromSeat`、`targetSeat`、`swap`；仅 `waiting/ended` |
+| `adminKick` | 主机踢出人类或删除 AI；body：`seat`；仅 `waiting/ended`；人类被移出后本房间禁止再用该 ID 加入 |
 | `setTestConfig` | 测试模式主机修改下一局参数；body：`config`（`farmerHandCount`/`landlordWinNeed`/`farmerWinNeed`/`landlordCardsVisible`） |
 | `restart` | 再来一局 |
 | `chat` | 聊天 |
 | `preview` | 预览选牌的合法解释；body：`cardIds` |
 | `escapeClose` | 老板键：广播隐藏页面 |
 
-SSE 事件：`state`、`left`、`hostLeft`、`escapeClose`。
+SSE 事件：`state`、`left`、`hostLeft`、`kicked`、`escapeClose`。
 
 ### 5.3 状态字段（`state`）
 
@@ -374,6 +390,9 @@ UI v3 新增/依赖：
 - `canKeepAutoPlay` / `yourKeepAutoPlay`：保持托管；`yourKeepAutoPlay` 在本局结束后仍为 true，新一局自动恢复托管。
 - `autoRestartAt`：主机开启保持托管后，本局结束的自动开局时间戳（毫秒）；0 表示无自动开局。
 - `testMode` / `testConfig` / `canEditTestConfig` / `roundSettings`：测试模式房间标记、下一局参数、主机是否可改（仅 waiting/ended）、当前局实际参数（农民手牌/地主组/地主阈值/农民阈值/地主牌可见）。
+- `canManageRoom` / `canSwitchSeat`：主机是否可打开房间管理（waiting/ended）；真人是否可自助换到空位。
+- `roundScore`：本局实时总分（边打边算）；`settlement.poolScore` 为结算时取整后的总分。
+- `players[].roundStartScore` / `roundDelta` / `cardsPlayed` / `finishBonus`：本局开始分、本局得分、打出牌数、出完奖励权重；座次变更后按 `playerId` 映射。
 - `players[].isDebug`：玩家是否调试者（仅用于显示/协议，不授予人类手牌权限）。
 
 `currentCombo` 是 `publicCombo`：`type`、`bombKind`、`label`、`key`、`n`、`m`、`attachType`、`a`、`b`、`mainRank`、`cardCount` 等。
@@ -403,7 +422,7 @@ UI v3 新增/依赖：
 - **中间**（状态/计分行居中）：
   - 三行状态：模式/局势；当前操作/地主；地主进度/农民进度；
   - 方框出牌区：出牌者昵称+身份（加粗）→ 牌面 → 牌型（加粗）；
-  - 底分/倍率/结算同一行；
+  - 底分/倍率/结算同一行；现为“本局总分/倍率/结算”，总分随每次出牌实时更新；
   - 按座次**一列**得分榜：“昵称 —— 剩余张数 —— 分数”，剩余 ≤2 张标红；当前操作玩家行加高亮框，自己行加粗；
   - 地主牌在 `waiting/bidding/landlordAssignment/landlordCardSelection/firstPlayerSelection` 显示在中间；`playing/ended` 移到右侧；
   - 首家并列且至少 1 真人时，中央下部显示首家选择子区域。
@@ -415,7 +434,10 @@ UI v3 新增/依赖：
   - 剩余 ≤2 张：`昵称（身份）剩余 N 张牌`（首次进入/变化时）。
   - 历史只显示当前 `round` 的 `event` 结构化记录；结束后“保存本局记录”下载 `.txt`。
 - **调试**：入口在中央区域右上角，展开时占中央右半区，中央其它内容挤到左半区。
-- **顶部按钮**：右侧依次是“历史对局”“规则”“房间码/复制/退出”；规则和历史打开弹窗。
+- **顶部按钮**：左上角“房间管理”（主机，waiting/ended）；右侧依次是“计分榜”“历史对局”“规则”“房间码/复制/退出”。
+- **中央计分**：本局总分/倍率/结算一行；`ended` 时计分板显示 `本局开始分 + 本局得分 = 本局结束分`，得分绿正红负、结束分加粗并绿正红负。
+- **计分榜弹窗**：局 × 玩家表格（每局 delta，绿正红负），顶部汇总胜局/胜率/总分；X、点弹窗外、Esc 关闭。
+- **房间管理弹窗**：座位卡片（昵称/真人-AI/分数/在线），主机可换座/交换、踢人、删 AI、补 AI、开始下一局、复制邀请、取消自动开局；自助“换座”只列空位。
 - **规则弹窗**：四栏（当前配置、发牌/首次出牌、出牌/压牌、胜利）；右键点弹窗外或右上角关闭。
 - **历史对局弹窗**：按局分页，一页一局、内部滚动；右下角“导出本轮对局”。
 - **轮到自己**：全屏大字“轮到你出牌”，2 秒后自动消失；开启 AI 托管时跳过该提示，直接显示 3 秒预览。
@@ -516,7 +538,11 @@ npm test
 - `ai.test.js`：`ALL AI TESTS PASSED`
 - `policy-regression.test.js`：`ALL POLICY REGRESSION TESTS PASSED`
 - `pimc.test.js`：`ALL PIMC TESTS PASSED`
+- `value.test.js`：`ALL VALUE MODEL TESTS PASSED`
 - `mode-config.test.js`：`ALL MODE TESTS PASSED`
+- `scoring.test.js`：`ALL SCORING TESTS PASSED`
+- `finish-trick.test.js`：`ALL FINISH TRICK TESTS PASSED`
+- `seats.test.js`：`ALL SEAT TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 
@@ -559,12 +585,13 @@ $env:PORT='3999'; node server.js
 - 7~12 人模式未实现。
 - 7/11 人的不等地主牌组（3/3/2、5/4/4/4）未实现；当前 `landlordGroupSize` 是标量。
 - 7+ 一人多标记的指定流程原代码只处理“恰好一个标记座位”；需改成逐人多标记队列。
-- 结算公式仍是原实现（底分 10、炸弹翻倍、按实际地主/农民人数分摊）；未按配置表/平衡重做。
+- 新计分：边打边算，星炸 ×n/2、王炸 ×n、顺子/连对/飞机/N带M +牌数；倍率与总分不封顶；胜方按“出牌数 + 出完奖励”，败方按“剩余牌数 + 1”分摊，零和。
+- 出完牌后最后一手默认保留且可被正常压牌（含炸弹）；`FINISH_TRICK_POLICY.bombCanBeat` 可切换，若关闭则最后一手不可炸。
 - 地主标记牌是否公开具体牌面、2 王附件等边界尚未最终定。
 
 ### 9.2 AI
 
-- 价值模型是线性逻辑回归，地主侧准确率约 76.4%、农民侧约 70.5%；农民最终未启用价值模型。
+- 价值模型是线性逻辑回归，v4 地主侧准确率约 79.4%、农民侧约 75.6%；农民最终未启用价值模型。
 - v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用，剩余：更多世界/混合标签。
 - PIMC 的 rollout 仍是启发式策略，对手手牌只按张数均匀采样，未利用标记牌约束；终局单次决策约 80~100ms。
 - 终局搜索只规划自己手牌，不做对手手牌采样/MCTS。
@@ -613,6 +640,30 @@ $env:PORT='3999'; node server.js
 6. `docs/概率模拟-标准局面.md`（平衡背景）
 7. `docs/AI训练-标准局面-v3.md` + `ai/`（AI 现状）
 8. `test/*.js`（验收口径）
+
+---
+
+## 12. 模块化与代码组织（强制）
+
+从 2026-12-08 起，新代码必须优先遵守以下规则；旧代码在改到相关区域时逐步迁移，不要求一次性重写。
+
+- **单一职责**：一个文件只做一类事；牌型/计分/座位/接牌等纯规则不得依赖 HTTP、SSE、DOM。
+- **依赖方向**：`game/`、`room/` 等领域模块不 require `server.js`；`server.js` 只做组装、协议和广播。
+- **新功能先建模块**：禁止继续把新逻辑堆进 `server.js` / `app.js`；新增功能应放在 `game/`、`room/` 或独立前端脚本中。
+- **纯函数优先**：计分、胜负、座位、接牌、分配等尽量写成可单测的纯函数；I/O 和随机数放在边界层。
+- **禁止循环依赖**；共享常量放到模块导出，不在多处复制。
+- **文件规模**：单文件超过约 800 行必须评估拆分；新增文件在 200 行以内为宜。
+- **测试随模块走**：纯模块必须有对应 `test/*.test.js`；改规则/协议/UI 后跑 `npm test`。
+- **每次增删模块更新本文件第 2 节文件地图和第 7 节测试清单**。
+
+当前已拆出的模块：
+
+- `game/scoring.js`：边打边算计分与分配
+- `game/finish-trick.js`：出完牌后最后一手接牌策略
+- `room/seats.js`：换座/交换/清空座位
+- `public/scoreboard.js`、`public/room-admin.js`：独立弹窗 UI
+
+建议后续继续按 `game/`（牌型、发牌、胜利）、`room/`（房间生命周期、管理）、`net/`（HTTP/SSE 协议）拆分；`server.js` 最终只保留启动和路由组装。
 
 ---
 

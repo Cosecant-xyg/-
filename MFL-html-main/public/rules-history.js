@@ -134,7 +134,8 @@ function renderHistoryModal() {
   if (archive.settlement) {
     const line = document.createElement('div');
     line.className = 'history-line victory';
-    line.textContent = `结算：底分 ${archive.settlement.baseScore}，倍率 x${archive.settlement.multiplier}，`
+    line.textContent = `结算：本局总分 ${formatScore(archive.settlement.poolScore ?? archive.settlement.unitScore ?? 0)}，`
+      + `倍率 x${formatScore(archive.settlement.multiplier)}，`
       + `${archive.settlement.landlordWon ? '地主阵营获胜' : '农民阵营获胜'}`;
     historyModalScroll.appendChild(line);
   }
@@ -176,7 +177,8 @@ function exportArchive() {
   ];
   for (const entry of archiveEvents(archive)) lines.push(historyEventText(entry));
   if (archive.settlement) {
-    lines.push('', `结算：底分 ${archive.settlement.baseScore}，倍率 x${archive.settlement.multiplier}，`
+    lines.push('', `结算：本局总分 ${formatScore(archive.settlement.poolScore ?? archive.settlement.unitScore ?? 0)}，`
+      + `倍率 x${formatScore(archive.settlement.multiplier)}，`
       + `${archive.settlement.landlordWon ? '地主阵营获胜' : '农民阵营获胜'}`);
   }
   if (archive.remainingHands?.length) {

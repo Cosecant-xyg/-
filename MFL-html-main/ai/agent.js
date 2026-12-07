@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { generateMoves } = require('./movegen.js');
-const { canBeat } = require('../server.js');
+const { canBeatCurrent } = require('../server.js');
 const { makePolicy } = require('./policy.js');
 const { handFeatures } = require('./evaluate.js');
 
@@ -39,7 +39,7 @@ function buildObservation(room, seat) {
   const roles = room.seats.map((_, index) => (
     room.landlordSeats.includes(index) ? 'landlord' : 'farmer'
   ));
-  const legalMoves = generateMoves(hand).filter((move) => canBeat(move.combo, room.currentCombo));
+  const legalMoves = generateMoves(hand).filter((move) => canBeatCurrent(room, move.combo));
   const playedCounts = {};
   for (const card of room.playedCards) {
     playedCounts[card.rank] = (playedCounts[card.rank] || 0) + 1;
