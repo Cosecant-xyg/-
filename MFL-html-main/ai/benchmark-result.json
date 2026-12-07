@@ -1,9 +1,9 @@
 {
-  "createdAt": "2026-12-06T20:03:38.957Z",
+  "createdAt": "2026-12-07T10:19:43.313Z",
   "args": {
     "batches": 5,
     "games": 2000,
-    "seed": 71000000
+    "seed": 70000000
   },
   "weights": {
     "landlord": {
@@ -17,7 +17,9 @@
       "teammatePass": 0,
       "teammatePassMode": 0,
       "threatThreshold": 2,
-      "valueWeight": 40
+      "valueWeight": 40,
+      "blockControl": 1,
+      "control": 0
     },
     "farmer": {
       "afterMoves": 12,
@@ -30,132 +32,134 @@
       "teammatePass": 0,
       "teammatePassMode": 1,
       "threatThreshold": 5,
-      "valueWeight": 0
+      "valueWeight": 0,
+      "blockControl": 1,
+      "control": 0
     }
   },
   "batches": [
     {
       "batch": 1,
-      "seedBase": 71000000,
+      "seedBase": 70000000,
       "games": 2000,
-      "landlord": 1594,
-      "farmer": 406,
+      "landlord": 1630,
+      "farmer": 370,
       "draw": 0,
-      "landlordRate": 0.797,
-      "farmerRate": 0.203,
+      "landlordRate": 0.815,
+      "farmerRate": 0.185,
       "landlordCI": {
-        "low": 0.7788097031632292,
-        "high": 0.8140515289820663
+        "low": 0.7973838155818419,
+        "high": 0.8314084003298349
       },
-      "dragon": 330,
-      "dragonRate": 0.165,
-      "dragonLandlordRate": 0.7545454545454545,
-      "normal": 1670,
-      "normalLandlordRate": 0.8053892215568862,
-      "avgTurns": 97.175
+      "dragon": 308,
+      "dragonRate": 0.154,
+      "dragonLandlordRate": 0.8831168831168831,
+      "normal": 1692,
+      "normalLandlordRate": 0.8026004728132388,
+      "avgTurns": 95.6945
     },
     {
       "batch": 2,
-      "seedBase": 72000000,
+      "seedBase": 71000000,
       "games": 2000,
-      "landlord": 1579,
-      "farmer": 421,
+      "landlord": 1640,
+      "farmer": 360,
       "draw": 0,
-      "landlordRate": 0.7895,
-      "farmerRate": 0.2105,
+      "landlordRate": 0.82,
+      "farmerRate": 0.18,
       "landlordCI": {
-        "low": 0.7710868499288277,
-        "high": 0.8068031389804753
+        "low": 0.8025537295918026,
+        "high": 0.836219315143869
       },
-      "dragon": 302,
-      "dragonRate": 0.151,
-      "dragonLandlordRate": 0.7350993377483444,
-      "normal": 1698,
-      "normalLandlordRate": 0.7991755005889282,
-      "avgTurns": 99.0515
+      "dragon": 330,
+      "dragonRate": 0.165,
+      "dragonLandlordRate": 0.8515151515151516,
+      "normal": 1670,
+      "normalLandlordRate": 0.8137724550898203,
+      "avgTurns": 94.858
     },
     {
       "batch": 3,
-      "seedBase": 73000000,
+      "seedBase": 72000000,
       "games": 2000,
-      "landlord": 1566,
-      "farmer": 434,
+      "landlord": 1651,
+      "farmer": 349,
       "draw": 0,
-      "landlordRate": 0.783,
-      "farmerRate": 0.217,
+      "landlordRate": 0.8255,
+      "farmerRate": 0.1745,
       "landlordCI": {
-        "low": 0.7644010517881074,
-        "high": 0.8005138596500024
+        "low": 0.8082461942700879,
+        "high": 0.8415057621719783
       },
-      "dragon": 333,
-      "dragonRate": 0.1665,
-      "dragonLandlordRate": 0.7357357357357357,
-      "normal": 1667,
-      "normalLandlordRate": 0.7924415116976604,
-      "avgTurns": 99.0085
+      "dragon": 302,
+      "dragonRate": 0.151,
+      "dragonLandlordRate": 0.8741721854304636,
+      "normal": 1698,
+      "normalLandlordRate": 0.8168433451118964,
+      "avgTurns": 95.3455
     },
     {
       "batch": 4,
-      "seedBase": 74000000,
+      "seedBase": 73000000,
       "games": 2000,
-      "landlord": 1573,
-      "farmer": 427,
+      "landlord": 1624,
+      "farmer": 376,
       "draw": 0,
-      "landlordRate": 0.7865,
-      "farmerRate": 0.2135,
+      "landlordRate": 0.812,
+      "farmerRate": 0.188,
       "landlordCI": {
-        "low": 0.7680002651974092,
-        "high": 0.803901226417497
+        "low": 0.7942841118893514,
+        "high": 0.8285196067279287
       },
-      "dragon": 309,
-      "dragonRate": 0.1545,
-      "dragonLandlordRate": 0.7313915857605178,
-      "normal": 1691,
-      "normalLandlordRate": 0.7965700768775872,
-      "avgTurns": 100.0045
+      "dragon": 333,
+      "dragonRate": 0.1665,
+      "dragonLandlordRate": 0.8168168168168168,
+      "normal": 1667,
+      "normalLandlordRate": 0.8110377924415118,
+      "avgTurns": 96.221
     },
     {
       "batch": 5,
-      "seedBase": 75000000,
+      "seedBase": 74000000,
       "games": 2000,
-      "landlord": 1561,
-      "farmer": 439,
+      "landlord": 1616,
+      "farmer": 384,
       "draw": 0,
-      "landlordRate": 0.7805,
-      "farmerRate": 0.2195,
+      "landlordRate": 0.808,
+      "farmerRate": 0.192,
       "landlordCI": {
-        "low": 0.7618313554103381,
-        "high": 0.798093141615774
+        "low": 0.7901537283621244,
+        "high": 0.8246653271959598
       },
-      "dragon": 303,
-      "dragonRate": 0.1515,
-      "dragonLandlordRate": 0.7557755775577558,
-      "normal": 1697,
-      "normalLandlordRate": 0.7849145550972304,
-      "avgTurns": 98.479
+      "dragon": 309,
+      "dragonRate": 0.1545,
+      "dragonLandlordRate": 0.8511326860841424,
+      "normal": 1691,
+      "normalLandlordRate": 0.8001182732111177,
+      "avgTurns": 95.9635
     }
   ],
   "summary": {
     "games": 10000,
-    "landlord": 7873,
-    "farmer": 2127,
+    "landlord": 8161,
+    "farmer": 1839,
     "draw": 0,
-    "landlordRate": 0.7873,
-    "farmerRate": 0.2127,
+    "landlordRate": 0.8161,
+    "farmerRate": 0.1839,
     "landlordCI": {
-      "low": 0.7791697975209547,
-      "high": 0.7952095489093206
+      "low": 0.8083860099734025,
+      "high": 0.8235712173381536
     },
     "farmerCI": {
-      "low": 0.20479045109067937,
-      "high": 0.2208302024790453
+      "low": 0.17642878266184642,
+      "high": 0.19161399002659762
     },
-    "dragon": 1577,
-    "dragonRate": 0.1577,
-    "dragonLandlordRate": 0.7425491439441978,
-    "normal": 8423,
-    "normalLandlordRate": 0.795678499347026,
-    "avgTurns": 98.7437
+    "dragon": 1582,
+    "dragonRate": 0.1582,
+    "dragonLandlordRate": 0.854614412136536,
+    "normal": 8418,
+    "normalLandlordRate": 0.8088619624613923,
+    "avgTurns": 95.6165
   },
-  "elapsedMs": 123392
+  "elapsedMs": 101074
 }

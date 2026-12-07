@@ -38,6 +38,27 @@ function countBombs(counts) {
   return total;
 }
 
+function bombStrength(combo) {
+  if (!combo || combo.type !== 'bomb') return 0;
+  if (combo.bombKind === 'king') {
+    const m = combo.m || combo.cardCount || 2;
+    const big = combo.bigCount || 0;
+    return 2 * m + (big >= Math.ceil(m / 2) ? 1.5 : 0.5);
+  }
+  return combo.n || combo.cardCount || 4;
+}
+
+function bombBreakCount(counts, move) {
+  const after = subtractCards(counts, move.cards);
+  return Math.max(0, countBombs(counts) - countBombs(after));
+}
+
+function hasOneCardOpponent(observation) {
+  return observation.players.some(
+    (player) => player.role !== observation.role && !player.finished && player.count === 1,
+  );
+}
+
 function mainRankOf(combo) {
   if (combo.type === 'plane') return combo.b;
   return combo.mainRank || 0;
@@ -80,14 +101,19 @@ function scoreMove(move, context) {
   const highUsed = move.cards.filter((card) => card.rank >= 15).length;
   const breakBomb = Math.max(0, countBombs(counts) - countBombs(after));
   const finish = move.cards.length === context.handLength;
-  const bombPenalty = bomb ? (context.allowBomb ? Math.min(weights.bomb, 4) : weights.bomb) : 0;
+  const bombPenalty = bomb
+    ? (context.allowBomb
+      ? Math.min(weights.bomb, 4) + bombStrength(move.combo) * 0.8
+      : weights.bomb + bombStrength(move.combo) * 1.5)
+    : 0;
+  const breakPenalty = breakBomb * weights.breakBomb * (context.handLength <= 10 ? 4 : 1);
 
   let score = afterMoves * weights.afterMoves
     - cardsShed * weights.cardsShed
     + mainRank * weights.mainRank
     + bombPenalty
     + highUsed * weights.highUsed
-    + breakBomb * weights.breakBomb;
+    + breakPenalty;
 
   if (finish) score -= weights.finish;
   const used = new Set(move.cards.map((card) => card.id));
@@ -156,6 +182,20 @@ function findFinishPlan(hand, maxMoves, state = { nodes: 0, seen: new Set() }) {
   return null;
 }
 
+// 对手只剩 1 张时的领出：优先出对方压不住的牌，避免把最小的单张送出去。
+function chooseBlockLead(observation, legalMoves, context, rng) {
+  const nonBombs = legalMoves.filter((move) => !isBomb(move));
+  const pool = nonBombs.length ? nonBombs : legalMoves;
+  const safe = pool.filter((move) => move.combo.type !== 'single'
+    || unseenForMove(observation, move).unknownHigher === 0);
+  if (safe.length) return pickBest(safe, context, rng);
+  const singles = pool.filter((move) => move.combo.type === 'single');
+  if (singles.length) {
+    return singles.slice().sort((a, b) => b.combo.mainRank - a.combo.mainRank)[0];
+  }
+  return pickBest(pool, context, rng);
+}
+
 function chooseLead(observation, legalMoves, context, rng) {
   const nextSeat = nextActiveSeat(observation, observation.seat);
   const nextPlayer = nextSeat === null ? null : observation.players[nextSeat];
@@ -173,23 +213,8 @@ function chooseLead(observation, legalMoves, context, rng) {
         .sort((a, b) => a.combo.mainRank - b.combo.mainRank);
       if (pairs.length) return pairs[0];
     }
-    if (!sameTeam && nextPlayer.count === 1) {
-      const useControl = context.weights.blockControl !== 0;
-      const singles = legalMoves
-        .filter((move) => move.combo.type === 'single')
-        .sort((a, b) => {
-          if (useControl) {
-            const controlA = unseenForMove(observation, a).unknownHigher === 0 ? 1 : 0;
-            const controlB = unseenForMove(observation, b).unknownHigher === 0 ? 1 : 0;
-            if (controlA !== controlB) return controlB - controlA;
-          }
-          return b.combo.mainRank - a.combo.mainRank;
-        });
-      if (singles.length) return singles[0];
-      const pairs = legalMoves
-        .filter((move) => move.combo.type === 'pair')
-        .sort((a, b) => b.combo.mainRank - a.combo.mainRank);
-      if (pairs.length) return pairs[0];
+    if (hasOneCardOpponent(observation)) {
+      return chooseBlockLead(observation, legalMoves, context, rng);
     }
     if (!sameTeam && nextPlayer.count === 2) {
       const useControl = context.weights.blockControl !== 0;
@@ -208,7 +233,11 @@ function chooseLead(observation, legalMoves, context, rng) {
   }
 
   const nonBombs = legalMoves.filter((move) => !isBomb(move));
-  const pool = nonBombs.length ? nonBombs : legalMoves;
+  let pool = nonBombs.length ? nonBombs : legalMoves;
+  if (context.handLength <= 10) {
+    const keepBombs = pool.filter((move) => bombBreakCount(context.counts, move) === 0);
+    if (keepBombs.length) pool = keepBombs;
+  }
   return pickBest(pool, context, rng);
 }
 
@@ -252,7 +281,14 @@ function chooseFollow(observation, legalMoves, context, rng) {
     return pickBest(pool, context, rng);
   }
 
-  if (nonBombs.length) return pickBest(nonBombs, context, rng);
+  if (nonBombs.length) {
+    // 不为接小牌把四张拆成对/三张；残局或对手只剩 1 张时才允许。
+    const keepBombs = nonBombs.filter((move) => bombBreakCount(context.counts, move) === 0);
+    if (keepBombs.length) return pickBest(keepBombs, context, rng);
+    const mustBreak = context.handLength <= 6 || opponentMin <= 1;
+    if (mustBreak) return pickBest(nonBombs, context, rng);
+    return null;
+  }
 
   // 只剩炸弹可压：对手很近时才炸，否则留炸。
   if (ownerCount <= threatThreshold + 2 || opponentMin <= threatThreshold + 2) {
@@ -310,6 +346,12 @@ class HeuristicPolicy {
       observation,
       valueModel: this.valueModels[observation.role] || null,
     };
+
+    if (observation.hand.length <= 10
+      && !observation.currentCombo
+      && hasOneCardOpponent(observation)) {
+      return { action: 'play', move: chooseBlockLead(observation, legalMoves, context, rng) };
+    }
 
     if (observation.hand.length <= 10) {
       const owner = observation.currentCombo && observation.lastPlaySeat !== null
