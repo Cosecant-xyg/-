@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-07 04:15（Asia/Shanghai）  
+**最近更新**：2026-12-07 13:45（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -16,7 +16,7 @@
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧地主牌+调试 AI 手牌+可滚动历史；轮到自己全屏提示；历史含终局剩余牌并可导出 .txt。
 - 功能：调试者模式（仅看 AI 手牌）；AI 托管（地主选牌阶段起可开关，3 秒选牌预览，可取消）；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
-- 工程状态：没有 git 仓库；项目内存在一组 `(1)` 重复副本，当前与主文件字节一致。
+- 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；`(1)` 重复副本仍在本地磁盘但已被 `.gitignore` 忽略，不再需要手工同步。
 - 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
 
 ---
@@ -80,6 +80,21 @@ npm run probability
 
 输出标准局面下农民/普通地主/独龙三类手牌的星炸、王炸、王炸组成概率。
 
+### 1.5 版本管理（git）
+
+```powershell
+cd E:\GAMES\Multiplayer_Fight_the_Landlord
+git pull                 # 开工先拿同学改动
+git add -A
+git commit -m "说明"
+git push
+```
+
+- Git 便携版：`E:\Tools\PortableGit`（已加入用户 PATH）；提交身份 `Wessex <wzqin@stu.pku.edu.cn>`。
+- 远程：GitHub，远程名 `origin`，主分支 `main`；SSH 密钥 `C:\Users\阿法\.ssh\id_ed25519`。
+- 完整流程、同步场景、冲突处理、救命命令见 `GIT-协作指南.md`。
+- `(1)` 副本已被 `.gitignore` 忽略，**只改主文件**，不需要再手工同步副本。
+
 ---
 
 ## 2. 文件地图
@@ -96,26 +111,30 @@ npm run probability
 | `AI训练-标准局面.md` | AI 第一版记录 | 历史版本，已被 v2 取代 |
 | `AI训练-标准局面-v2.md` | AI v2 报告：联赛、终局、价值模型、农民协作、指标 | 历史版本 |
 | `AI训练-标准局面-v3.md` | **当前 AI v3 报告**：记牌器特征、角色模型、10000 局纯 AI 胜率 | AI 状态以此为准 |
+| `README.md` | 仓库首页：项目简介、启动/测试、目录结构、文档索引 | 面向同学与GitHub访客 |
+| `GIT-协作指南.md` | git 新手手册：日常循环、同步场景、冲突处理、救命命令 | **协作流程以此为准** |
+| `.gitignore` | 忽略 `node_modules`、`*.log`、`(1)` 重复副本等 | 副本不进版本库 |
+| `.gitattributes` | 文本统一 `eol=lf`，图片/xlsx 视为二进制 | 避免跨平台换行差异 |
 
 ### 2.2 `MFL-html-main/` 服务端与前端
 
 | 路径 | 用途 | 备注 |
 |---|---|---|
 | `MFL-html-main/server.js` | HTTP + SSE 服务端、牌型引擎、房间、机器人、动态胜利、结构化历史、调试/托管状态机 | **主服务端**；AI 通过 `createCombo` 等导出复用 |
-| `MFL-html-main/server (1).js` | `server.js` 的重复副本 | 当前字节一致；不要只改一份 |
+| `MFL-html-main/server (1).js` | `server.js` 的重复副本 | 已被 `.gitignore` 忽略；只改主文件 |
 | `MFL-html-main/public/index.html` | 页面结构：顶部玩家、左记牌板、中状态/出牌/计分、右地主牌/调试/历史、底部手牌 | UI v3 |
 | `MFL-html-main/public/app.js` | 前端逻辑：加入、出牌、声明、胜利、炸弹动画、记牌板、历史、保存、轮次提示、调试面板、AI 托管 | 主前端 |
 | `MFL-html-main/public/style.css` | 页面样式、声明面板、一屏布局、记牌板、历史滚动、调试面板、托管预览、轮次提示 | 主样式 |
-| `MFL-html-main/public/index (1).html` | `index.html` 重复副本 | 当前一致 |
-| `MFL-html-main/public/app (1).js` | `app.js` 重复副本 | 当前一致 |
-| `MFL-html-main/public/style (1).css` | `style.css` 重复副本 | 当前一致 |
+| `MFL-html-main/public/index (1).html` | `index.html` 重复副本 | 已被忽略 |
+| `MFL-html-main/public/app (1).js` | `app.js` 重复副本 | 已被忽略 |
+| `MFL-html-main/public/style (1).css` | `style.css` 重复副本 | 已被忽略 |
 | `MFL-html-main/start.ps1` | Windows 启动脚本（默认 3000） | 会检查 Node/端口/打印局域网地址 |
-| `MFL-html-main/start (1).ps1` | 启动脚本重复副本 | 当前一致 |
+| `MFL-html-main/start (1).ps1` | 启动脚本重复副本 | 已被忽略 |
 | `MFL-html-main/package.json` | 依赖/脚本（start/test/probability/AI） | 无第三方依赖 |
-| `MFL-html-main/package (1).json` | `package.json` 重复副本 | 当前一致 |
+| `MFL-html-main/package (1).json` | `package.json` 重复副本 | 已被忽略 |
 | `MFL-html-main/README.md` | 原项目 README（含启动/截图/ESC 摸鱼说明） | 旧文档，可能与现状有出入 |
-| `MFL-html-main/README (1).md` | README 重复副本 | 当前一致 |
-| `MFL-html-main/README.assets/` | README 截图 | 图片也有 `(1)` 副本 |
+| `MFL-html-main/README (1).md` | README 重复副本 | 已被忽略 |
+| `MFL-html-main/README.assets/` | README 截图 | 图片的 `(1)` 副本已被忽略 |
 | `MFL-html-main/.gitignore` | 原项目忽略规则 | 没有 `.git` |
 
 ### 2.3 `MFL-html-main/config/`
@@ -444,8 +463,8 @@ $env:PORT='3999'; node server.js
 2. **中文输出乱码**：PowerShell 先设 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()`。
 3. **没有第三方依赖**：`package.json` 无 dependencies；不要随意 `npm install` 引入大依赖。
 4. **Node 版本 ≥18**：`start.ps1` 会检查。
-5. **重复副本**：`server (1).js`、`public/* (1)` 等当前与主文件一致。**修改主文件后必须同步副本**，或经用户同意删除副本。
-6. **没有 git**：改动前自行备份（或初始化 git，但需用户同意）。
+5. **重复副本**：`server (1).js`、`public/* (1)` 等与主文件一致，已被 `.gitignore` 忽略，**不进仓库、不需要再手工同步**；只改主文件，以后可删。
+6. **已用 git**：改动前先 `git pull`；`main` 要保持 `npm test` 通过；误删文件用 `git restore` 找回。
 7. **未知 mode 静默回退 classic3**：7~12 人未实现；请求 7 人模式会变成 3 人。
 8. **6 人合并地主的农民阈值是 3**：动态规则；不是配置表的 2。
 9. **K/L 列不参与游戏**：不要写进任何逻辑。
@@ -484,10 +503,10 @@ $env:PORT='3999'; node server.js
 
 ### 9.3 工程
 
-- 没有 git；重复副本需手工同步。
+- git 已建立（`main` + GitHub 远程）；`(1)` 副本被忽略，只是本地冗余。
 - 没有 CI；测试靠 `npm test`。
 - Excel 是二进制，修改需 openpyxl（不要手改 XML）。
-- 新增 UI/托管/调试字段后，所有 `(1)` 副本与 AGENTS.md 需同步；服务端改动后重启才加载新逻辑。
+- 新增 UI/托管/调试字段后更新 AGENTS.md；服务端改动后重启才加载新逻辑。
 
 ---
 
@@ -495,11 +514,11 @@ $env:PORT='3999'; node server.js
 
 1. **改文件前先读本文件 + `规则基线-已确认.md`**，确认规则与现状。
 2. **改规则**：更新 `规则基线-已确认.md`，必要时更新 `概率模拟-标准局面.md`、`AI训练-标准局面-v2.md`。
-3. **改服务端/协议**：更新本文件第 4/5 节；同步 `server (1).js`。
-4. **改前端**：同步 `public/* (1)` 副本。
+3. **改服务端/协议**：更新本文件第 4/5 节。
+4. **改前端**：更新本文件第 5.5 节。
 5. **改 AI**：更新 `AI训练-标准局面-v2.md` 的指标/权重说明；同步 `ai/weights.json` / `value-model.json`（无副本）。
 6. **增删文件**：更新本文件第 2 节文件地图。
-7. **每次收尾**：运行 `npm test`；如有服务端改动，跑一局 6 人标准局。
+7. **每次收尾**：运行 `npm test`；如有服务端改动，跑一局 6 人标准局；通过后 `git add -A && git commit -m "说明"` 并 `git push`（见 `GIT-协作指南.md`）。
 8. **更新本文件顶部“最近更新”时间**。
 
 ---
