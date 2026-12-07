@@ -30,6 +30,8 @@ const state = {
   autoPlayDeadline: 0,
   autoPlaySignature: '',
   debugExpanded: false,
+  sideLandlordCollapsed: false,
+  historyPage: 0,
 };
 
 const roomInput = $('roomInput');
@@ -42,8 +44,23 @@ const joinBtn = $('joinBtn');
 const joinTip = $('joinTip');
 const statusText = $('statusText');
 const roomBadge = $('roomBadge');
+const rulesBtn = $('rulesBtn');
+const historyBtn = $('historyBtn');
 const copyLinkBtn = $('copyLinkBtn');
 const leaveBtn = $('leaveBtn');
+const rulesModal = $('rulesModal');
+const rulesClose = $('rulesClose');
+const rulesConfig = $('rulesConfig');
+const rulesDeal = $('rulesDeal');
+const rulesPlay = $('rulesPlay');
+const rulesVictory = $('rulesVictory');
+const historyModal = $('historyModal');
+const historyClose = $('historyClose');
+const historyPageLabel = $('historyPageLabel');
+const historyModalScroll = $('historyModalScroll');
+const historyPrevBtn = $('historyPrevBtn');
+const historyNextBtn = $('historyNextBtn');
+const historyExportBtn = $('historyExportBtn');
 const phaseLabel = $('phaseLabel');
 const modeLabel = $('modeLabel');
 const turnLabel = $('turnLabel');
@@ -58,7 +75,12 @@ const baseScoreLabel = $('baseScoreLabel');
 const multiplierLabel = $('multiplierLabel');
 const settlementLabel = $('settlementLabel');
 const scoreBoard = $('scoreBoard');
+const firstPlayerPanel = $('firstPlayerPanel');
 const centerPanel = $('centerPanel');
+const centerColumn = $('centerColumn');
+const debugEntry = $('debugEntry');
+const sideLandlordToggle = $('sideLandlordToggle');
+const handArea = $('handArea');
 const centerBottomCardsWrap = $('centerBottomCardsWrap');
 const centerBottomCards = $('centerBottomCards');
 const sideBottomCardsWrap = $('sideBottomCardsWrap');
@@ -259,6 +281,9 @@ function resetLocalRoom(message = '已退出房间') {
   state.lastBombSignature = '';
   state.lastCardClick = { id: '', ts: 0 };
   state.hasRenderedRoom = false;
+  state.historyPage = 0;
+  rulesModal.classList.add('hidden');
+  historyModal.classList.add('hidden');
   localStorage.removeItem('ddz_room');
   localStorage.removeItem('ddz_playerId');
   roomInput.value = '';
@@ -267,6 +292,8 @@ function resetLocalRoom(message = '已退出房间') {
   copyLinkBtn.dataset.share = '';
   copyLinkBtn.disabled = true;
   leaveBtn.classList.add('hidden');
+  rulesBtn.classList.add('hidden');
+  historyBtn.classList.add('hidden');
   setStatus('等待加入房间');
   setJoinTip(message);
   setActionTip('');
@@ -328,14 +355,12 @@ function cardFaceHtml(card, compact = false) {
   return `
     <div class="card-corner top-left${extraClass}">
       <span class="card-rank">${label}</span>
-      <span class="card-suit">${suit}</span>
     </div>
     <div class="card-face-center${extraClass}">
       <span>${centerText}</span>
     </div>
     <div class="card-corner bottom-right${extraClass}">
       <span class="card-rank">${label}</span>
-      <span class="card-suit">${suit}</span>
     </div>
   `;
 }
@@ -374,6 +399,18 @@ function turnName(seat) {
 
 function currentSeatPlayerName(seat) {
   return turnName(seat);
+}
+
+function activeTurnSeat(room) {
+  if (!room) return null;
+  if (room.phase === 'bidding') return room.bidTurnSeat;
+  if (room.phase === 'landlordAssignment') return room.pendingAssignmentSeat;
+  if (room.phase === 'landlordCardSelection') {
+    const picking = (room.players || []).find((player) => player && !player.empty && player.pendingGroupPicks > 0);
+    return picking ? picking.seat : null;
+  }
+  if (room.phase === 'playing') return room.turnSeat;
+  return null;
 }
 
 function escapeHtml(value) {
@@ -616,11 +653,13 @@ function renderSeat(node, seat, viewerSeat, playerTotal) {
 function renderOpponents(room) {
   opponents.innerHTML = '';
   const total = room.mode?.playerCount || room.players.length;
+  const activeSeat = activeTurnSeat(room);
   for (let offset = 1; offset < total; offset += 1) {
     const seatIndex = (room.viewerSeat + offset + total) % total;
     const node = document.createElement('div');
     node.className = 'seat-panel';
     node.dataset.seat = String(seatIndex);
+    node.classList.toggle('active-turn', seatIndex === activeSeat);
     renderSeat(node, room.players[seatIndex], room.viewerSeat, total);
     opponents.appendChild(node);
   }
@@ -642,6 +681,12 @@ function renderLandlordCards(room) {
   const opening = isOpeningLandlordCardsPhase(room);
   centerBottomCardsWrap.classList.toggle('hidden', !opening);
   sideBottomCardsWrap.classList.toggle('hidden', opening);
+  sideBottomCardsWrap.classList.toggle('collapsed', state.sideLandlordCollapsed);
+  if (sideLandlordToggle) {
+    sideLandlordToggle.textContent = state.sideLandlordCollapsed ? '+' : '−';
+    sideLandlordToggle.setAttribute('aria-expanded', String(!state.sideLandlordCollapsed));
+    sideLandlordToggle.title = state.sideLandlordCollapsed ? '展开地主牌' : '折叠地主牌';
+  }
   centerBottomCards.innerHTML = '';
   sideBottomCards.innerHTML = '';
   const target = opening ? centerBottomCards : sideBottomCards;
@@ -695,13 +740,14 @@ function renderLandlordCards(room) {
 
 function renderScoreBoard(room) {
   scoreBoard.innerHTML = '';
+  const activeSeat = activeTurnSeat(room);
   const players = (room.players || [])
     .filter((player) => player && !player.empty)
     .slice()
     .sort((a, b) => a.seat - b.seat);
   for (const player of players) {
     const item = document.createElement('div');
-    item.className = `score-item${player.isYou ? ' you' : ''}${player.isLandlord ? ' landlord' : ''}`;
+    item.className = `score-item${player.isYou ? ' you' : ''}${player.isLandlord ? ' landlord' : ''}${player.seat === activeSeat ? ' active-turn' : ''}`;
 
     const name = document.createElement('span');
     name.className = 'score-name';
@@ -850,7 +896,9 @@ function renderCardCounter(room) {
 
     const value = document.createElement('span');
     value.className = 'counter-value';
-    value.textContent = `${played}/${total}`;
+    value.classList.toggle('finished', played >= total);
+    value.title = `已出 ${played} 张 / 剩余 ${Math.max(0, total - played)} 张 / 共 ${total} 张`;
+    value.textContent = `${played}/${Math.max(0, total - played)}`;
 
     row.appendChild(label);
     row.appendChild(blocks);
@@ -963,11 +1011,22 @@ function saveHistory() {
 
 function renderDebugHands(room) {
   const hands = room.debugHands || [];
-  debugPanel.classList.toggle('hidden', !hands.length);
+  const viewer = room.players?.[room.viewerSeat] || null;
+  const isDebugViewer = Boolean(viewer?.isDebug);
+  debugEntry.classList.toggle('hidden', !isDebugViewer);
+  debugPanel.classList.toggle('hidden', !isDebugViewer || !state.debugExpanded);
+  centerColumn.classList.toggle('debug-open', isDebugViewer && state.debugExpanded);
   debugPanel.classList.toggle('collapsed', !state.debugExpanded);
   const label = state.debugExpanded ? '收起' : '展开';
   debugToggle.innerHTML = `调试：AI 手牌 <span>${label}</span>`;
   debugHands.innerHTML = '';
+  if (!hands.length) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.textContent = isDebugViewer ? '当前没有可展示的 AI 手牌' : '';
+    debugHands.appendChild(empty);
+    return;
+  }
   for (const hand of hands) {
     const row = document.createElement('div');
     row.className = 'debug-row';
@@ -994,7 +1053,10 @@ function updateAutoPlayCountdown() {
     return;
   }
   const seconds = Math.max(0, Math.ceil((state.autoPlayDeadline - Date.now()) / 1000));
-  autoplayCountdown.textContent = `${seconds} 秒后出牌`;
+  const action = state.room?.autoPlayPreview?.action;
+  autoplayCountdown.textContent = action === 'claimGroup'
+    ? `${seconds} 秒后选组`
+    : (action === 'firstPlayer' ? `${seconds} 秒后确认` : `${seconds} 秒后出牌`);
 }
 
 function renderAutoPlay(room) {
@@ -1013,14 +1075,20 @@ function renderAutoPlay(room) {
     return;
   }
 
-  const signature = `${preview.seat}:${preview.deadline}:${preview.action}:${(preview.cards || []).map((card) => card.id).join(',')}`;
+  const signature = `${preview.seat}:${preview.deadline}:${preview.action}:${preview.groupId || ''}:${preview.firstSeat ?? ''}:${(preview.cards || []).map((card) => card.id).join(',')}`;
   if (signature !== state.autoPlaySignature) {
     state.autoPlaySignature = signature;
     state.autoPlayDeadline = Date.now() + (preview.remainingMs ?? Math.max(0, (preview.deadline || 0) - Date.now()));
   }
-  autoplayTitle.textContent = preview.action === 'pass'
-    ? 'AI 选择：不要'
-    : `AI 已选牌：${preview.combo?.label || ''}`;
+  if (preview.action === 'claimGroup') {
+    autoplayTitle.textContent = `AI 选择：${preview.label || '地主牌组'}`;
+  } else if (preview.action === 'firstPlayer') {
+    autoplayTitle.textContent = `AI 决定：${preview.label || '首次出牌'}`;
+  } else {
+    autoplayTitle.textContent = preview.action === 'pass'
+      ? 'AI 选择：不要'
+      : `AI 已选牌：${preview.combo?.label || ''}`;
+  }
   autoplayCards.innerHTML = '';
   for (const card of displaySortedCards(preview.cards || [])) {
     const node = document.createElement('div');
@@ -1190,6 +1258,8 @@ function renderHand(cards, animateDeal = false) {
 
 function renderActions(room) {
   actionBar.innerHTML = '';
+  firstPlayerPanel.innerHTML = '';
+  firstPlayerPanel.classList.add('hidden');
   const phase = room.phase;
   const mySeat = room.viewerSeat;
   const me = playerBySeat(mySeat);
@@ -1282,13 +1352,18 @@ function renderActions(room) {
       actionBar.appendChild(tip);
       return;
     }
+    firstPlayerPanel.classList.remove('hidden');
+    const title = document.createElement('div');
+    title.className = 'first-player-choice-title';
+    title.textContent = '地主到下一地主之间的农民数相同，请选择首位出牌者';
+    firstPlayerPanel.appendChild(title);
     for (const candidateSeat of room.firstPlayerCandidates || []) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = candidateSeat === mySeat ? 'primary-btn' : 'small-btn';
       btn.textContent = `由 ${playerNameBySeat(candidateSeat)} 先出`;
       btn.addEventListener('click', () => sendAction('selectFirstPlayer', { firstSeat: candidateSeat }));
-      actionBar.appendChild(btn);
+      firstPlayerPanel.appendChild(btn);
     }
     return;
   }
@@ -1408,6 +1483,8 @@ function render() {
   gameShell.classList.remove('hidden');
   copyLinkBtn.disabled = false;
   leaveBtn.classList.remove('hidden');
+  rulesBtn.classList.remove('hidden');
+  historyBtn.classList.remove('hidden');
   chatInput.disabled = false;
   modeInput.disabled = true;
 
@@ -1479,6 +1556,7 @@ function render() {
   renderAutoPlay(room);
   renderHand(room.yourHand || [], animateDeal);
   renderActions(room);
+  handArea.classList.toggle('your-turn', room.phase === 'playing' && room.turnSeat === room.viewerSeat);
   maybeShowTurnPrompt(room);
   scheduleChatExpiry();
   if (animateDeal) {
@@ -1594,6 +1672,17 @@ function openStream() {
     resetLocalRoom('已退出房间');
   });
 
+  source.addEventListener('hostLeft', (event) => {
+    let message = '主机已退出，房间已关闭';
+    try {
+      const data = JSON.parse(event.data || '{}');
+      if (data.message) message = data.message;
+    } catch (error) {
+      // 使用默认提示
+    }
+    resetLocalRoom(message);
+  });
+
   source.addEventListener('escapeClose', closeBrowserPage);
 
   source.onerror = () => {
@@ -1675,6 +1764,16 @@ document.addEventListener('keydown', (event) => {
   }
 
   if (event.key !== 'Escape' || !state.room || state.closingPage) return;
+  if (rulesModal && !rulesModal.classList.contains('hidden')) {
+    event.preventDefault();
+    closeRules();
+    return;
+  }
+  if (historyModal && !historyModal.classList.contains('hidden')) {
+    event.preventDefault();
+    closeHistoryModal();
+    return;
+  }
   event.preventDefault();
   requestRoomEscapeClose();
 }, true);
@@ -1687,6 +1786,14 @@ historyScroll.addEventListener('scroll', () => {
 saveHistoryBtn.addEventListener('click', saveHistory);
 debugToggle.addEventListener('click', () => {
   state.debugExpanded = !state.debugExpanded;
+  render();
+});
+debugEntry.addEventListener('click', () => {
+  state.debugExpanded = true;
+  render();
+});
+sideLandlordToggle.addEventListener('click', () => {
+  state.sideLandlordCollapsed = !state.sideLandlordCollapsed;
   render();
 });
 autoPlayToggle.addEventListener('click', () => {

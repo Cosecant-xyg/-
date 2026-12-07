@@ -260,6 +260,9 @@ function createRoom(code, modeId = 'classic3') {
     settlement: null,
     chatMessages: [],
     history: [],
+    roundArchives: [],
+    roundArchived: 0,
+    hostId: null,
     botTimer: null,
     autoPlaySeats: new Set(),
     autoPlayTimer: null,
@@ -410,8 +413,7 @@ function resetRoundScoring(room) {
 }
 
 function applySettlement(room, winnerSeat) {
-  if (!room.landlordSeats.length) return null;
-  const unitScore = room.baseScore * room.multiplier;
+  if (!room.landlordSeats.length) return null;  const unitScore = room.baseScore * room.multiplier;
   const landlordWon = isLandlordSeat(room, winnerSeat);
   const landlords = room.landlordSeats.slice();
   const farmers = farmerSeats(room);
@@ -458,6 +460,79 @@ function applySettlement(room, winnerSeat) {
     },
   );
   return room.settlement;
+}
+
+function remainingHandsSnapshot(room) {
+  return room.seats.map((playerId, seat) => {
+    if (!playerId || !(room.hands[seat] || []).length) return null;
+    const player = room.players.get(playerId);
+    return {
+      seat,
+      name: player ? player.name : seatPlayerName(room, seat),
+      role: isLandlordSeat(room, seat) ? '地主' : '农民',
+      isBot: Boolean(player && player.isBot),
+      cards: room.hands[seat].map(cloneCard),
+    };
+  }).filter(Boolean);
+}
+
+// 每局结束时保存一份完整快照，供“历史对局”逐页查看。
+// 只保存已结束的对局，避免把进行中的历史提前归档。
+function archiveRound(room) {
+  if (!room || room.phase !== 'ended' || !room.round) return null;
+  if (room.roundArchived === room.round) return null;
+  const events = room.history
+    .filter((entry) => entry.round === room.round)
+    .slice(-300)
+    .map((entry) => ({
+      ts: entry.ts,
+      round: entry.round,
+      text: entry.text,
+      event: entry.event || null,
+    }));
+  const archive = {
+    round: room.round,
+    archivedAt: Date.now(),
+    mode: {
+      id: modeOf(room).id,
+      name: modeOf(room).name,
+      playerCount: modeOf(room).playerCount,
+      deckCount: modeOf(room).deckCount,
+      landlordSlots: modeOf(room).landlordSlots,
+      farmerHandCount: modeOf(room).farmerHandCount,
+      landlordGroupSize: modeOf(room).landlordGroupSize,
+    },
+    winnerSeat: room.winnerSeat,
+    winnerCamp: room.settlement ? (room.settlement.landlordWon ? 'landlord' : 'farmer') : null,
+    settlement: room.settlement ? JSON.parse(JSON.stringify(room.settlement)) : null,
+    players: room.players.size
+      ? room.seats.map((playerId, seat) => {
+        if (!playerId) return null;
+        const player = room.players.get(playerId);
+        return {
+          seat,
+          name: player ? player.name : seatPlayerName(room, seat),
+          role: isLandlordSeat(room, seat) ? '地主' : '农民',
+          entitlement: room.landlordEntitlements[seat] || 0,
+          isBot: Boolean(player && player.isBot),
+          score: player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE,
+          finishedPosition: room.finishedOrder.includes(seat)
+            ? room.finishedOrder.indexOf(seat) + 1
+            : null,
+        };
+      }).filter(Boolean)
+      : [],
+    events,
+    remainingHands: remainingHandsSnapshot(room),
+    historyText: events.map((entry) => entry.text),
+  };
+  room.roundArchives.push(archive);
+  room.roundArchived = room.round;
+  return archive;
+}
+
+function sortCardsDesc(cards) {
+  return sortCards(cards).slice().reverse();
 }
 
 function isConsecutiveRanks(ranks) {
@@ -1057,6 +1132,21 @@ function startPlaying(room, firstSeat) {
   pushHistory(room, `由 ${seatPlayerName(room, firstSeat)} 首次出牌`);
 }
 
+function landlordFirstPlayerAdvantage(room, seat) {
+  const { handFeatures } = require('./ai/evaluate.js');
+  const features = handFeatures(room.hands[seat] || []);
+  // 只看自己的牌：手数越少、炸弹/高牌越多，先手优势越大。
+  return {
+    seat,
+    moves: features.moves,
+    bombs: features.bombs,
+    highCards: features.highCards,
+    jokers: features.jokers,
+    score: features.bombs * 120 + features.highCards * 9 + features.jokers * 18
+      + features.twos * 4 - features.moves * 100,
+  };
+}
+
 function prepareFirstPlayer(room) {
   setupVictoryConditions(room);
   const { candidates } = landlordGapInfo(room);
@@ -1067,6 +1157,26 @@ function prepareFirstPlayer(room) {
     return;
   }
 
+  // 两名地主都是 AI：各自按自己手牌计算先手优势，优势大的一方先出。
+  if (room.landlordSeats.length === 2
+    && room.landlordSeats.every((seat) => {
+      const playerId = room.seats[seat];
+      const player = playerId ? room.players.get(playerId) : null;
+      return Boolean(player && player.isBot);
+    })) {
+    const advantages = room.landlordSeats.map((seat) => landlordFirstPlayerAdvantage(room, seat));
+    const ordered = advantages.slice().sort((a, b) => (
+      b.score - a.score || b.bombs - a.bombs || b.highCards - a.highCards || a.seat - b.seat
+    ));
+    const first = ordered[0].seat;
+    const detail = ordered.map((item) => (
+      `${seatPlayerName(room, item.seat)} 优势 ${Math.round(item.score)}（${item.moves} 手，${item.bombs} 炸，高牌 ${item.highCards}）`
+    )).join('；');
+    pushHistory(room, `两名地主到下一地主的农民数相同，AI 按各自手牌计算先手优势：${detail}；由 ${seatPlayerName(room, first)} 先出`);
+    startPlaying(room, first);
+    return;
+  }
+
   room.phase = 'firstPlayerSelection';
   room.turnSeat = null;
   const names = room.firstPlayerCandidates.map((seat) => seatPlayerName(room, seat)).join('、');
@@ -1074,6 +1184,7 @@ function prepareFirstPlayer(room) {
 }
 
 function makeRound(room) {
+  if (room.phase === 'ended') archiveRound(room);
   clearAllAutoPlay(room);
   const mode = modeOf(room);
   const seatCount = mode.playerCount;
@@ -1099,6 +1210,7 @@ function makeRound(room) {
   room.setupLoggedRound = 0;
   room.lowCardCounts = Array(seatCount).fill(null);
   room.round += 1;
+  room.roundArchived = 0;
 
   if (!mode.markerFlow) {
     const deck = shuffle(createDeck(mode.deckCount));
@@ -1122,7 +1234,7 @@ function makeRound(room) {
   const remaining = deck.slice(landlordCardCount);
   room.landlordGroups = Array.from({ length: mode.landlordSlots }, (_, index) => ({
     id: `group-${index + 1}`,
-    cards: sortCards(landlordCards.slice(index * mode.landlordGroupSize, (index + 1) * mode.landlordGroupSize)),
+    cards: sortCardsDesc(landlordCards.slice(index * mode.landlordGroupSize, (index + 1) * mode.landlordGroupSize)),
     claimedBy: null,
   }));
   room.bottomCards = room.landlordGroups.flatMap((group) => group.cards);
@@ -1272,6 +1384,7 @@ function finishPlayer(room, seat) {
     room.turnSeat = null;
     pushHistory(room, `${landlordWon ? '地主阵营' : '农民阵营'} 达到胜利条件，${name} 本局获胜`);
     applySettlement(room, seat);
+    archiveRound(room);
     return;
   }
 
@@ -1403,6 +1516,13 @@ function currentBotTurnPlayer(room) {
     if (humanPending) return null;
     candidateSeats = room.landlordSeats.filter((seat) => pendingGroupPicks(room, seat) > 0);
   } else if (room.phase === 'firstPlayerSelection') {
+    // 只要地主里有真人，就由真人决定首家；AI 不抢答。
+    const humanLandlord = room.landlordSeats.some((seat) => {
+      const playerId = room.seats[seat];
+      const player = playerId ? room.players.get(playerId) : null;
+      return Boolean(player && !player.isBot);
+    });
+    if (humanLandlord) return null;
     candidateSeats = room.landlordSeats;
   } else if (room.phase === 'bidding') {
     candidateSeats = [room.bidTurnSeat];
@@ -1505,65 +1625,149 @@ function disableAutoPlay(room, seat) {
   }
 }
 
-// 人类玩家开启托管后，轮到自己时先选牌并广播 3 秒预览；3 秒后自动确认。
+// 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
+// 支持：地主选牌、选择首家、正常出牌。
+function autoPlaySeatForPhase(room) {
+  if (room.phase === 'playing') return room.turnSeat;
+  if (room.phase === 'landlordCardSelection') {
+    return room.landlordSeats.find((seat) => (
+      pendingGroupPicks(room, seat) > 0
+      && room.autoPlaySeats.has(seat)
+    ));
+  }
+  if (room.phase === 'firstPlayerSelection') {
+    return room.landlordSeats.find((seat) => room.autoPlaySeats.has(seat));
+  }
+  return null;
+}
+
 function scheduleAutoPlay(room) {
   if (room.autoPlayTimer || room.autoPlayPreview) return;
-  if (room.phase !== 'playing' || room.turnSeat === null || room.turnSeat === undefined) return;
-  const seat = room.turnSeat;
+  if (!AUTO_PLAY_PHASES.has(room.phase)) return;
+  const seat = autoPlaySeatForPhase(room);
+  if (seat === null || seat === undefined) return;
   if (!room.autoPlaySeats || !room.autoPlaySeats.has(seat)) return;
   const playerId = room.seats[seat];
   const player = playerId ? room.players.get(playerId) : null;
   if (!autoPlayPhaseAllowed(room, player) || !player.connected) return;
 
-  let action = null;
-  try {
-    action = getBotAgent().chooseBotAction(room, seat);
-  } catch (error) {
-    action = null;
-  }
-  if (!action) return;
-
   let preview = null;
-  if (action.action === 'play' && action.move) {
+  if (room.phase === 'landlordCardSelection') {
+    let group = null;
+    const plannedGroupId = room.landlordGroupPlan
+      ? Object.keys(room.landlordGroupPlan).find((groupId) => (
+        room.landlordGroupPlan[groupId] === seat
+        && room.landlordGroups.some((item) => item.id === groupId && item.claimedBy === null)
+      ))
+      : null;
+    if (plannedGroupId) {
+      group = room.landlordGroups.find((item) => item.id === plannedGroupId);
+    } else {
+      try {
+        group = getBotAgent().chooseBotGroup(room, seat);
+      } catch (error) {
+        group = null;
+      }
+    }
+    if (!group) group = room.landlordGroups.find((item) => item.claimedBy === null);
+    if (!group) return;
     preview = {
       seat,
-      action: 'play',
-      cards: action.move.cards.map(cloneCard),
-      combo: action.move.combo,
+      action: 'claimGroup',
+      groupId: group.id,
+      groupIndex: Number(group.id.split('-')[1]),
+      cards: group.cards.map(cloneCard),
+      label: `第 ${Number(group.id.split('-')[1])} 组地主牌`,
     };
-  } else if (room.currentCombo) {
-    preview = { seat, action: 'pass', cards: [], combo: null };
+  } else if (room.phase === 'firstPlayerSelection') {
+    let firstSeat = room.firstPlayerCandidates.includes(seat)
+      ? seat
+      : room.firstPlayerCandidates[0];
+    if (firstSeat === undefined) return;
+    preview = {
+      seat,
+      action: 'firstPlayer',
+      firstSeat,
+      label: `由 ${seatPlayerName(room, firstSeat)} 先出`,
+      cards: [],
+    };
   } else {
-    const card = chooseBotCard(room, seat);
-    if (!card) return;
-    preview = {
-      seat,
-      action: 'play',
-      cards: [cloneCard(card)],
-      combo: analyzeCombo([card]),
-    };
+    let action = null;
+    try {
+      action = getBotAgent().chooseBotAction(room, seat);
+    } catch (error) {
+      action = null;
+    }
+    if (!action) return;
+    if (action.action === 'play' && action.move) {
+      preview = {
+        seat,
+        action: 'play',
+        cards: action.move.cards.map(cloneCard),
+        combo: action.move.combo,
+      };
+    } else if (room.currentCombo) {
+      preview = { seat, action: 'pass', cards: [], combo: null };
+    } else {
+      const card = chooseBotCard(room, seat);
+      if (!card) return;
+      preview = {
+        seat,
+        action: 'play',
+        cards: [cloneCard(card)],
+        combo: analyzeCombo([card]),
+      };
+    }
   }
+
   preview.deadline = Date.now() + AUTO_PLAY_DELAY_MS;
   room.autoPlayPreview = preview;
   room.autoPlayTimer = setTimeout(() => {
     room.autoPlayTimer = null;
     const currentPreview = room.autoPlayPreview;
     room.autoPlayPreview = null;
-    if (!currentPreview || room.phase !== 'playing' || room.turnSeat !== seat
-      || !room.autoPlaySeats || !room.autoPlaySeats.has(seat)) {
+    if (!currentPreview || !AUTO_PLAY_PHASES.has(room.phase)) {
       broadcast(room);
       return;
     }
-    const currentPlayerId = room.seats[seat];
-    const currentPlayer = currentPlayerId ? room.players.get(currentPlayerId) : null;
-    if (!currentPlayer) {
+    if (!room.autoPlaySeats || !room.autoPlaySeats.has(seat)) {
       broadcast(room);
       return;
     }
-    if (currentPreview.action === 'play' && currentPreview.cards.length) {
-      commitPlay(room, currentPlayer, currentPreview.cards, currentPreview.combo);
-    } else if (room.currentCombo) {
-      commitPass(room, currentPlayer);
+
+    if (currentPreview.action === 'claimGroup') {
+      if (room.phase !== 'landlordCardSelection') {
+        broadcast(room);
+        return;
+      }
+      const group = room.landlordGroups.find((item) => item.id === currentPreview.groupId);
+      if (!group || group.claimedBy !== null || pendingGroupPicks(room, seat) <= 0) {
+        broadcast(room);
+        return;
+      }
+      claimLandlordGroup(room, seat, group);
+    } else if (currentPreview.action === 'firstPlayer') {
+      if (room.phase !== 'firstPlayerSelection') {
+        broadcast(room);
+        return;
+      }
+      startPlaying(room, currentPreview.firstSeat);
+    } else {
+      if (room.phase !== 'playing' || room.turnSeat !== seat) {
+        broadcast(room);
+        return;
+      }
+      const currentPlayerId = room.seats[seat];
+      const currentPlayer = currentPlayerId ? room.players.get(currentPlayerId) : null;
+      if (!currentPlayer) {
+        broadcast(room);
+        return;
+      }
+      if (currentPreview.action === 'play' && currentPreview.cards.length) {
+        commitPlay(room, currentPlayer, currentPreview.cards, currentPreview.combo);
+      } else if (room.currentCombo) {
+        commitPass(room, currentPlayer);
+      }
     }
     broadcast(room);
     scheduleBotTurn(room);
@@ -1641,7 +1845,11 @@ function buildState(room, viewerId) {
     ? {
       seat: room.autoPlayPreview.seat,
       action: room.autoPlayPreview.action,
-      cards: room.autoPlayPreview.cards.map(cloneCard),
+      groupId: room.autoPlayPreview.groupId,
+      groupIndex: room.autoPlayPreview.groupIndex,
+      firstSeat: room.autoPlayPreview.firstSeat,
+      label: room.autoPlayPreview.label,
+      cards: (room.autoPlayPreview.cards || []).map(cloneCard),
       combo: publicCombo(room.autoPlayPreview.combo),
       deadline: room.autoPlayPreview.deadline,
       remainingMs: Math.max(0, room.autoPlayPreview.deadline - Date.now()),
@@ -1650,6 +1858,8 @@ function buildState(room, viewerId) {
 
   return {
     roomCode: room.code,
+    hostId: room.hostId,
+    isHost: Boolean(viewerId && room.hostId === viewerId),
     mode: {
       id: mode.id,
       name: mode.name,
@@ -1708,6 +1918,7 @@ function buildState(room, viewerId) {
     lastPlaySeat: room.lastPlaySeat,
     chatMessages: room.chatMessages.slice(),
     history: room.history.slice(-200),
+    roundArchives: room.roundArchives.slice(),
   };
 }
 
@@ -1857,6 +2068,7 @@ async function handleJoin(req, res) {
         score: INITIAL_SCORE,
         joinedAt: Date.now(),
       });
+      if (!room.hostId) room.hostId = playerId;
       pushHistory(room, `${name} 加入了房间`);
     } else {
       existing.name = name;
@@ -1864,6 +2076,7 @@ async function handleJoin(req, res) {
       if (body.debug !== undefined) existing.isDebug = Boolean(body.debug);
       if (!Number.isFinite(existing.score)) existing.score = INITIAL_SCORE;
       existing.joinedAt = existing.joinedAt || Date.now();
+      if (!room.hostId) room.hostId = playerId;
       pushHistory(room, `${name} 回来了`);
     }
 
@@ -1902,6 +2115,31 @@ async function handleLeave(req, res) {
     const name = player.name;
     const stream = room.sse.get(playerId);
     disableAutoPlay(room, seat);
+
+    // 主机退出：整个房间关闭，强制其它人类玩家回到创建房间页面。
+    if (room.hostId === playerId) {
+      clearAllAutoPlay(room);
+      if (room.botTimer) {
+        clearTimeout(room.botTimer);
+        room.botTimer = null;
+      }
+      pushHistory(room, `${name}（主机）退出，房间关闭`);
+      broadcastRoomEvent(room, 'hostLeft', {
+        message: `主机 ${name} 已退出，房间已关闭`,
+        hostName: name,
+      });
+      for (const [, otherStream] of room.sse.entries()) {
+        if (!otherStream.writableEnded) {
+          try { otherStream.end(); } catch (error) { /* ignore */ }
+        }
+      }
+      room.seats.fill(null);
+      room.players.clear();
+      room.sse.clear();
+      rooms.delete(room.code);
+      replyJson(res, 200, { ok: true, hostLeft: true });
+      return;
+    }
 
     if (!wasWaiting) {
       resetToWaiting(room);
@@ -2370,6 +2608,11 @@ const server = http.createServer((req, res) => {
 
   if (req.method === 'GET' && pathname === '/app.js') {
     serveFile(res, path.join(PUBLIC_DIR, 'app.js'));
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/rules-history.js') {
+    serveFile(res, path.join(PUBLIC_DIR, 'rules-history.js'));
     return;
   }
 
