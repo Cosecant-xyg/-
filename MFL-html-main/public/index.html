@@ -14,6 +14,8 @@
         <div class="brand-sub" id="statusText">等待加入房间</div>
       </div>
       <div class="top-meta">
+        <button class="ghost-btn hidden" id="historyBtn" type="button">历史对局</button>
+        <button class="ghost-btn hidden" id="rulesBtn" type="button">规则</button>
         <div class="meta-pill" id="roomBadge">未加入</div>
         <button class="ghost-btn" id="copyLinkBtn" type="button">复制邀请链接</button>
         <button class="ghost-btn danger-btn hidden" id="leaveBtn" type="button">退出房间</button>
@@ -66,7 +68,8 @@
           <div class="card-counter" id="cardCounter"></div>
         </aside>
 
-        <section class="center-column">
+        <section class="center-column" id="centerColumn">
+          <button class="debug-entry hidden" id="debugEntry" type="button">调试</button>
           <div class="center-panel" id="centerPanel">
             <div class="status-line">
               <span>模式——<b id="modeLabel">-</b></span>
@@ -102,22 +105,26 @@
             </div>
 
             <div class="score-board" id="scoreBoard"></div>
+            <div class="first-player-panel hidden" id="firstPlayerPanel"></div>
 
             <div class="bottom-cards-wrap center-landlord-cards" id="centerBottomCardsWrap">
               <div class="mini-title">地主牌</div>
               <div class="bottom-cards" id="centerBottomCards"></div>
             </div>
           </div>
+          <aside class="debug-panel hidden" id="debugPanel">
+            <button class="debug-head" id="debugToggle" type="button">调试：AI 手牌 <span>展开</span></button>
+            <div class="debug-hands" id="debugHands"></div>
+          </aside>
         </section>
 
         <aside class="right-column">
           <div class="bottom-cards-wrap side-landlord-cards hidden" id="sideBottomCardsWrap">
-            <div class="mini-title">地主牌</div>
+            <div class="sidebar-head">
+              <div class="mini-title">地主牌</div>
+              <button class="icon-btn" id="sideLandlordToggle" type="button" aria-expanded="true" title="折叠地主牌">−</button>
+            </div>
             <div class="bottom-cards" id="sideBottomCards"></div>
-          </div>
-          <div class="debug-panel hidden" id="debugPanel">
-            <button class="debug-head" id="debugToggle" type="button">调试：AI 手牌 <span>展开</span></button>
-            <div class="debug-hands" id="debugHands"></div>
           </div>
           <div class="history-panel">
             <div class="history-head">
@@ -130,7 +137,7 @@
         </aside>
       </div>
 
-      <section class="hand-area">
+      <section class="hand-area" id="handArea">
         <div class="hand-head">
           <div>
             <div class="hand-title-line">
@@ -166,7 +173,51 @@
 
       <div class="turn-prompt hidden" id="turnPrompt" aria-live="assertive">轮到你出牌</div>
     </main>
+
+    <div class="modal-layer hidden" id="rulesModal" role="presentation">
+      <div class="modal-dialog rules-dialog" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+        <button class="modal-close" id="rulesClose" type="button" aria-label="关闭规则">×</button>
+        <h2 id="rulesTitle">多人斗地主规则</h2>
+        <div class="rules-grid">
+          <section class="rules-column">
+            <h3>当前配置表</h3>
+            <div id="rulesConfig"></div>
+          </section>
+          <section class="rules-column">
+            <h3>发牌 / 首次出牌</h3>
+            <div id="rulesDeal"></div>
+          </section>
+          <section class="rules-column">
+            <h3>出牌 / 压牌</h3>
+            <div id="rulesPlay"></div>
+          </section>
+          <section class="rules-column">
+            <h3>胜利规则</h3>
+            <div id="rulesVictory"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="historyModal" role="presentation">
+      <div class="modal-dialog history-dialog" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+        <button class="modal-close" id="historyClose" type="button" aria-label="关闭历史对局">×</button>
+        <div class="history-modal-head">
+          <h2 id="historyTitle">历史对局</h2>
+          <span id="historyPageLabel">-</span>
+        </div>
+        <div class="history-modal-scroll" id="historyModalScroll"></div>
+        <div class="history-modal-foot">
+          <div class="history-pager">
+            <button class="small-btn" id="historyPrevBtn" type="button">上一局</button>
+            <button class="small-btn" id="historyNextBtn" type="button">下一局</button>
+          </div>
+          <button class="small-btn" id="historyExportBtn" type="button">导出本轮对局</button>
+        </div>
+      </div>
+    </div>
   </div>
   <script src="/app.js"></script>
+  <script src="/rules-history.js"></script>
 </body>
 </html>
