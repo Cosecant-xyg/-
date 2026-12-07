@@ -4,6 +4,7 @@ const { listCombos } = require('../server.js');
 const { generateMoves } = require('./movegen.js');
 const { countsFromCards, subtractCards, estimateMoves } = require('./evaluate.js');
 const { extractFeaturesFast, predict } = require('./value.js');
+const { chooseEndgameAction } = require('./pimc.js');
 
 const DEFAULT_WEIGHTS = {
   afterMoves: 12,
@@ -18,6 +19,9 @@ const DEFAULT_WEIGHTS = {
   threatThreshold: 2, // 对手剩多少张时进入“必须压/可炸”状态
   bombOwnerThreshold: 2, // 出牌者剩多少张时允许用炸
   bombOpponentThreshold: 2, // 任意对手剩多少张时允许用炸
+  pimcMaxCards: 0, // 手牌 ≤N 时启用终局 PIMC；0=关闭
+  pimcWorlds: 6, // 每个动作采样的对手手牌世界数
+  pimcCandidates: 4, // PIMC 评估的候选动作数
   valueWeight: 0, // 价值模型权重；0 表示不用价值模型
   control: 0, // 记牌器：无更大未知牌时的控制牌加分
   blockControl: 1, // 对手剩1~2张时，优先用记牌器判断“无更大未知牌”的控制牌封锁
@@ -307,7 +311,7 @@ function chooseFollow(observation, legalMoves, context, rng) {
 }
 
 class HeuristicPolicy {
-  constructor(weights = {}, valueModel = null) {
+  constructor(weights = {}, valueModel = null, options = {}) {
     if (weights && weights.landlord && weights.farmer) {
       this.weights = {
         landlord: { ...DEFAULT_WEIGHTS, ...weights.landlord },
@@ -332,6 +336,8 @@ class HeuristicPolicy {
       };
     }
     this.name = 'heuristic';
+    this.enablePimc = options.pimc !== false;
+    this.rolloutPolicy = null;
   }
 
   chooseAction(observation, rng = Math.random) {
@@ -354,6 +360,27 @@ class HeuristicPolicy {
       observation,
       valueModel: this.valueModels[observation.role] || null,
     };
+
+    if (this.enablePimc
+      && observation.hand.length <= (roleWeights.pimcMaxCards || 0)
+      && legalMoves.length > 1) {
+      if (!this.rolloutPolicy) {
+        this.rolloutPolicy = makePolicy(this.weights, this.valueModel, { pimc: false });
+      }
+      const ranked = legalMoves
+        .map((move) => ({ move, score: scoreMove(move, context) }))
+        .sort((left, right) => left.score - right.score)
+        .slice(0, roleWeights.pimcCandidates || 4)
+        .map((item) => item.move);
+      const endgame = chooseEndgameAction({
+        observation,
+        candidates: ranked,
+        passAllowed: Boolean(observation.currentCombo),
+        rolloutPolicy: this.rolloutPolicy,
+        worlds: roleWeights.pimcWorlds || 6,
+      });
+      if (endgame) return endgame;
+    }
 
     if (observation.hand.length <= 10
       && !observation.currentCombo
@@ -393,8 +420,8 @@ class HeuristicPolicy {
   }
 }
 
-function makePolicy(weights, valueModel = null) {
-  return new HeuristicPolicy(weights, valueModel);
+function makePolicy(weights, valueModel = null, options = {}) {
+  return new HeuristicPolicy(weights, valueModel, options);
 }
 
 module.exports = {

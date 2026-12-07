@@ -47,8 +47,8 @@ function mutate(weights, sigma, rng) {
 }
 
 function policyForCamp(candidateWeights, baselineWeights, candidateCamp) {
-  const candidate = makePolicy(candidateWeights);
-  const baseline = makePolicy(baselineWeights);
+  const candidate = makePolicy(candidateWeights, null, { pimc: false });
+  const baseline = makePolicy(baselineWeights, null, { pimc: false });
   return (state, seat) => (state.roles[seat] === candidateCamp ? candidate : baseline);
 }
 

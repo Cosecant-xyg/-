@@ -29,7 +29,7 @@ function parseArgs() {
 function main() {
   const args = parseArgs();
   const weights = loadWeights();
-  const policy = makePolicy(weights);
+  const policy = makePolicy(weights, null, { pimc: false });
   const rows = [];
   const rowsByCamp = { landlord: [], farmer: [] };
   let games = 0;

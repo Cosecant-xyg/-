@@ -15,6 +15,9 @@
       "threatThreshold": 2,
       "bombOwnerThreshold": 4,
       "bombOpponentThreshold": 1,
+      "pimcMaxCards": 8,
+      "pimcWorlds": 6,
+      "pimcCandidates": 4,
       "valueWeight": 40,
       "blockControl": 1,
       "control": 0
@@ -32,6 +35,9 @@
       "threatThreshold": 5,
       "bombOwnerThreshold": 7,
       "bombOpponentThreshold": 2,
+      "pimcMaxCards": 8,
+      "pimcWorlds": 6,
+      "pimcCandidates": 4,
       "valueWeight": 0,
       "blockControl": 1,
       "control": 0
