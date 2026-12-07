@@ -8,6 +8,7 @@ const {
   finishBonusWeights,
   computeSettlement,
 } = require('../game/scoring.js');
+const { listCombos } = require('../server.js');
 
 const combo = (overrides) => ({
   type: 'single',
@@ -30,6 +31,14 @@ assert.equal(comboScoreEffect(star6).factor, 3);
 assert.equal(comboScoreEffect(king2).factor, 2);
 assert.equal(comboScoreEffect(king3).factor, 3);
 
+// 单张/对子不加结构分；三带、四带、N带M（attachment）按实际牌数加分。
+assert.equal(comboScoreEffect(combo({ type: 'single', cardCount: 1 })).added, 0);
+assert.equal(comboScoreEffect(combo({ type: 'pair', cardCount: 2 })).added, 0);
+assert.equal(comboScoreEffect(combo({ type: 'attachment', cardCount: 4, label: '三带一' })).added, 4);
+assert.equal(comboScoreEffect(combo({ type: 'attachment', cardCount: 5, label: '三带二' })).added, 5);
+assert.equal(comboScoreEffect(combo({ type: 'attachment', cardCount: 8, label: '四带二对' })).added, 8);
+assert.equal(comboScoreEffect(combo({ type: 'attachment', cardCount: 12, label: '6带3对' })).added, 12);
+
 const round = createRoundScore(10);
 applyPlayScore(round, star4);
 assert.equal(round.total, 20, '4星炸把 10 翻倍到 20');
@@ -37,18 +46,24 @@ applyPlayScore(round, combo({ type: 'straight', cardCount: 5, label: '顺子' })
 assert.equal(round.total, 25, '顺子立刻 +5');
 applyPlayScore(round, star5);
 assert.equal(round.total, 62.5, '5星炸把已加入的顺子分一起 ×2.5');
-applyPlayScore(round, combo({ type: 'attach', cardCount: 6, label: '六带三对' }));
+applyPlayScore(round, combo({ type: 'attachment', cardCount: 6, label: '6带3对' }));
 assert.equal(round.total, 68.5, 'N带M 立刻 +6');
 applyPlayScore(round, king3);
 assert.equal(round.total, 205.5, '3王炸 ×3');
 assert.equal(round.multiplier, 2 * 2.5 * 3);
+
+// 用真实牌型解析确认：服务端的“三带一”类型是 attachment，而不是 attach。
+let cardSeq = 0;
+const card = (rank) => ({ id: `score-${++cardSeq}`, rank, suit: 'S', label: String(rank), display: String(rank) });
+const threeWithOne = listCombos([card(3), card(3), card(3), card(4)]).find((item) => item.type === 'attachment');
+assert.equal(threeWithOne.cardCount, 4);
+assert.equal(comboScoreEffect(threeWithOne).added, 4);
 
 const near = (actual, expected, message) => {
   assert.ok(Math.abs(actual - expected) < 1e-9, `${message || ''} expected ${expected}, got ${actual}`);
 };
 
 console.log('=== 出完奖励线性递减 ===');
-
 // 26 张手牌，3 人出完：30% / 20% / 10%
 const bonus = finishBonusWeights([2, 0, 5], [0, 2, 5], [26, 26, 26, 26, 26, 26]);
 near(bonus[2], 26 * 0.30);

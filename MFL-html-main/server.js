@@ -2514,6 +2514,8 @@ function cardsFromIds(room, seat, ids) {
 }
 
 function canBeatCurrent(room, combo) {
+  // 一圈都不要后牌权已清空，此时任何合法牌型都可以自由领出。
+  if (!room.currentCombo) return true;
   if (room.lastPlaySeat !== null && room.finishedSeats.includes(room.lastPlaySeat)) {
     return canBeatFinishedPlay(combo, room.currentCombo, canBeat);
   }
