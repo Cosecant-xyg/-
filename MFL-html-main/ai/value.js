@@ -30,6 +30,26 @@ const FEATURE_NAMES = [
   'unknownBombPotential',
   'isControl',
   'unknownTotal',
+  // v4 新增：终局、炸弹控制、结构、对手距离
+  'lateGame',
+  'nearFinish',
+  'quickFinish',
+  'keepsBomb',
+  'bombStrengthUsed',
+  'controlsOwn',
+  'straightPotential',
+  'opponentsAtOne',
+  'opponentsAtTwo',
+  'teammatesAtOne',
+  'ownerCount',
+  'nextIsOpponent',
+  'shrinkRatio',
+  'unknownHigherRatio',
+  'moveIsStraight',
+  'moveIsPlane',
+  'moveIsKingBomb',
+  'afterHasBomb',
+  'handHighRatio',
 ];
 
 function countBombs(counts) {
@@ -91,6 +111,43 @@ function extractFeaturesFast(observation, afterHand, move, afterMoves, afterCoun
   if (unknown[16] + unknown[17] >= 2) unknownBombPotential += 1;
   const isControl = unknownHigher === 0 ? 1 : 0;
 
+  const afterBombs = countBombs(after);
+  const beforeBombs = countBombs(before);
+  const suffix = new Array(19).fill(0);
+  for (let rank = 17; rank >= 3; rank -= 1) suffix[rank] = suffix[rank + 1] + unknown[rank];
+  let controlsOwn = 0;
+  for (let rank = 3; rank <= 17; rank += 1) {
+    if ((before[rank] || 0) > 0 && suffix[rank + 1] === 0) controlsOwn += 1;
+  }
+  let straightPotential = 0;
+  let runLength = 0;
+  for (let rank = 3; rank <= 14; rank += 1) {
+    if ((before[rank] || 0) > 0) {
+      runLength += 1;
+    } else {
+      if (runLength >= 5) straightPotential += 1;
+      runLength = 0;
+    }
+  }
+  if (runLength >= 5) straightPotential += 1;
+
+  const bombUsed = move.combo.type === 'bomb';
+  const bombStrengthUsed = bombUsed
+    ? (move.combo.bombKind === 'king' ? 2 * (move.combo.m || 2) + 1 : (move.combo.n || 4))
+    : 0;
+  let nextSeat = null;
+  for (let offset = 1; offset <= 6; offset += 1) {
+    const seat = (observation.seat + offset) % 6;
+    const player = observation.players[seat];
+    if (player && !player.finished && player.count > 0) {
+      nextSeat = seat;
+      break;
+    }
+  }
+  const nextIsOpponent = nextSeat !== null
+    && observation.players[nextSeat].role !== observation.role ? 1 : 0;
+  const opponentCounts = opponents.map((player) => player.count);
+
   return [
     afterHand.length / 37,
     afterMoves / 12,
@@ -119,6 +176,25 @@ function extractFeaturesFast(observation, afterHand, move, afterMoves, afterCoun
     unknownBombPotential / 6,
     isControl,
     unknownTotal / 150,
+    afterHand.length <= 5 ? 1 : 0,
+    afterMoves <= 1 ? 1 : 0,
+    afterMoves <= 2 ? 1 : 0,
+    beforeBombs > 0 && afterBombs > 0 ? 1 : 0,
+    bombStrengthUsed / 6,
+    controlsOwn / 8,
+    straightPotential / 3,
+    opponentCounts.filter((count) => count === 1).length / 3,
+    opponentCounts.filter((count) => count <= 2).length / 3,
+    teammates.filter((player) => player.count === 1).length / 3,
+    (owner ? owner.count : 0) / 25,
+    nextIsOpponent,
+    afterHand.length / Math.max(1, observation.hand.length),
+    unknownHigher / Math.max(1, unknownTotal),
+    move.combo.type === 'straight' ? 1 : 0,
+    move.combo.type === 'plane' ? 1 : 0,
+    move.combo.type === 'bomb' && move.combo.bombKind === 'king' ? 1 : 0,
+    afterBombs > 0 ? 1 : 0,
+    high / Math.max(1, afterHand.length),
   ];
 }
 
@@ -198,11 +274,13 @@ function trainValueModel(rows, options = {}) {
   const model = { featureNames: FEATURE_NAMES, weights, bias };
   let correct = 0;
   let logLoss = 0;
+  let brier = 0;
   for (const row of testRows) {
     const probability = predict(model, row.x);
     if ((probability >= 0.5 ? 1 : 0) === row.y) correct += 1;
     const clipped = Math.min(1 - 1e-9, Math.max(1e-9, probability));
     logLoss += -(row.y * Math.log(clipped) + (1 - row.y) * Math.log(1 - clipped));
+    brier += (probability - row.y) ** 2;
   }
   return {
     model,
@@ -212,6 +290,7 @@ function trainValueModel(rows, options = {}) {
       testRows: testRows.length,
       accuracy: correct / Math.max(1, testRows.length),
       logLoss: logLoss / Math.max(1, testRows.length),
+      brier: brier / Math.max(1, testRows.length),
     },
   };
 }

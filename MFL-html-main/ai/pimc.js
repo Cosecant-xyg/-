@@ -117,30 +117,29 @@ function rollout(world, policy, myRole) {
 }
 
 /**
- * 终局 PIMC：按公开信息采样对手手牌，对候选动作做启发式 rollout，取平均收益最高者。
- * 返回 null 表示信息不足/无法采样，交由启发式策略决策。
+ * 评估一组候选动作的平均 rollout 收益（-1~1）。
+ * 返回 null 表示信息不足/无法采样。
  */
-function chooseEndgameAction({
+function evaluateCandidates({
   observation,
   candidates,
-  passAllowed,
+  passAllowed = false,
   rolloutPolicy,
   worlds = 6,
+  seed = null,
 }) {
   if (!candidates.length) return null;
   const unseen = unseenCards(observation);
-  const seed = hashObservation(observation);
+  const baseSeed = seed === null ? hashObservation(observation) : seed >>> 0;
   const sampled = [];
   for (let index = 0; index < worlds; index += 1) {
-    const world = buildWorld(observation, unseen, (seed + index * 7919) >>> 0);
+    const world = buildWorld(observation, unseen, (baseSeed + index * 7919) >>> 0);
     if (!world) return null;
     sampled.push(world);
   }
 
   const myRole = observation.role;
-  let best = null;
-  let bestValue = -Infinity;
-
+  const results = [];
   for (let order = 0; order < candidates.length; order += 1) {
     const move = candidates[order];
     let total = 0;
@@ -152,13 +151,10 @@ function chooseEndgameAction({
       }
       total += rollout(copy, rolloutPolicy, myRole);
     }
-    const value = total / sampled.length + (candidates.length - order) * 0.001;
-    if (value > bestValue) {
-      bestValue = value;
-      best = { action: 'play', move };
-    }
+    results.push({ move, value: total / sampled.length });
   }
 
+  let passValue = null;
   if (passAllowed) {
     let total = 0;
     for (const world of sampled) {
@@ -169,11 +165,46 @@ function chooseEndgameAction({
       }
       total += rollout(copy, rolloutPolicy, myRole);
     }
-    const value = total / sampled.length;
+    passValue = total / sampled.length;
+  }
+
+  return { results, passValue };
+}
+
+/**
+ * 终局 PIMC：按公开信息采样对手手牌，对候选动作做启发式 rollout，取平均收益最高者。
+ * 返回 null 表示信息不足/无法采样，交由启发式策略决策。
+ */
+function chooseEndgameAction({
+  observation,
+  candidates,
+  passAllowed,
+  rolloutPolicy,
+  worlds = 6,
+}) {
+  const evaluated = evaluateCandidates({
+    observation,
+    candidates,
+    passAllowed,
+    rolloutPolicy,
+    worlds,
+  });
+  if (!evaluated) return null;
+
+  let best = null;
+  let bestValue = -Infinity;
+  for (let order = 0; order < evaluated.results.length; order += 1) {
+    const item = evaluated.results[order];
+    const value = item.value + (evaluated.results.length - order) * 0.001;
     if (value > bestValue) {
       bestValue = value;
-      best = { action: 'pass' };
+      best = { action: 'play', move: item.move };
     }
+  }
+
+  if (evaluated.passValue !== null && evaluated.passValue > bestValue) {
+    bestValue = evaluated.passValue;
+    best = { action: 'pass' };
   }
 
   return best;
@@ -181,6 +212,7 @@ function chooseEndgameAction({
 
 module.exports = {
   chooseEndgameAction,
+  evaluateCandidates,
   unseenCards,
   buildWorld,
 };
