@@ -1,5 +1,6 @@
 ﻿param(
-  [switch]$NoBrowser
+  [switch]$NoBrowser,
+  [string]$Ip = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,21 +22,25 @@ function Test-GameServer {
   }
 }
 
-function Get-LanIp {
-  $candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object {
-    $_.IPAddress -notlike '127.*' -and
-    $_.IPAddress -notlike '169.254.*' -and
-    $_.IPAddress -notlike '198.18.*' -and
-    $_.IPAddress -notlike '198.19.*' -and
-    $_.InterfaceAlias -notmatch 'Meta|Radmin|VMware|VirtualBox|Loopback|Bluetooth|vEthernet|TAP|Tailscale|ZeroTier|WireGuard'
+function Get-AddressOptions {
+  $seen = @{}
+  $list = New-Object System.Collections.ArrayList
+  Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object {
+    $addr = $_.IPAddress
+    if ($addr -eq '127.0.0.1') { return }
+    if ($addr -like '169.254.*') { return }
+    if ($addr -like '198.18.*' -or $addr -like '198.19.*') { return }
+    if ($seen.ContainsKey($addr)) { return }
+    $seen[$addr] = $true
+    [void]$list.Add([pscustomobject]@{ Alias = $_.InterfaceAlias; IPAddress = $addr })
   }
-  $ordered = $candidates | Sort-Object @{ Expression = {
-      if ($_.IPAddress -like '192.168.*') { 0 }
-      elseif ($_.IPAddress -like '10.*') { 1 }
-      elseif ($_.IPAddress -match '^172\.(1[6-9]|2[0-9]|3[01])\.') { 2 }
-      else { 3 }
-    } }
-  return ($ordered | Select-Object -First 1).IPAddress
+  return @($list | Sort-Object @{ Expression = {
+        if ($_.Alias -match 'Radmin') { 0 }
+        elseif ($_.IPAddress -like '192.168.*') { 1 }
+        elseif ($_.IPAddress -like '10.*') { 2 }
+        elseif ($_.IPAddress -match '^172\.(1[6-9]|2[0-9]|3[01])\.') { 3 }
+        else { 4 }
+      } })
 }
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
@@ -54,26 +59,44 @@ if (-not (Test-Path $gameDir)) {
 
 Set-Location -LiteralPath $gameDir
 
-$started = $false
+$nodeProc = $null
 if (-not (Test-GameServer)) {
   Write-Host '正在启动服务端...' -ForegroundColor Yellow
-  Start-Process -FilePath 'node' -ArgumentList 'server.js' -NoNewWindow
+  $nodeProc = Start-Process -FilePath 'node' -ArgumentList 'server.js' -NoNewWindow -PassThru
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 250
-    if (Test-GameServer) { $started = $true; break }
+    if (Test-GameServer) { break }
   }
 }
 
 if (-not (Test-GameServer)) {
   Write-Host '服务启动失败：请检查 3000 端口是否被其它程序占用。' -ForegroundColor Red
+  if ($nodeProc) { Stop-Process -Id $nodeProc.Id -Force -ErrorAction SilentlyContinue }
   exit 1
 }
 
-$lanIp = Get-LanIp
-if (-not $lanIp) {
-  Write-Host '未检测到局域网 IPv4 地址，只能在本机访问。' -ForegroundColor Yellow
-  $lanIp = 'localhost'
+if ($Ip) {
+  $lanIp = $Ip
+} else {
+  $options = @(Get-AddressOptions)
+  if ($options.Count -eq 0) {
+    Write-Host '未检测到局域网 IPv4 地址，只能在本机访问。' -ForegroundColor Yellow
+    $lanIp = 'localhost'
+  } elseif ($options.Count -eq 1) {
+    $lanIp = $options[0].IPAddress
+  } else {
+    Write-Host '检测到多个可用地址，请选择要发给朋友的那个：' -ForegroundColor Yellow
+    for ($i = 0; $i -lt $options.Count; $i++) {
+      Write-Host ("  [{0}] {1}  {2}" -f ($i + 1), $options[$i].Alias, $options[$i].IPAddress)
+    }
+    $answer = Read-Host '输入序号后回车（默认 1）'
+    $index = 1
+    if ($answer -match '^\s*\d+\s*$') { $index = [int]$answer }
+    if ($index -lt 1 -or $index -gt $options.Count) { $index = 1 }
+    $lanIp = $options[$index - 1].IPAddress
+  }
 }
+
 $lanUrl = "http://${lanIp}:$port/"
 
 Write-Host ''
@@ -84,15 +107,19 @@ Write-Host " 发给朋友：  $lanUrl" -ForegroundColor Green
 Write-Host '============================================' -ForegroundColor Green
 Write-Host ' 进入页面后点「创建 / 加入」，' -ForegroundColor Gray
 Write-Host ' 再点右上角「复制邀请链接」发给朋友（链接自带房间码）。' -ForegroundColor Gray
-if ($started) {
-  Write-Host ' 关闭此窗口即可停止服务。' -ForegroundColor Gray
+if ($nodeProc) {
+  Write-Host ' 按 Ctrl+C 或关闭此窗口即可停止服务。' -ForegroundColor Gray
 } else {
   Write-Host ' 检测到服务已在运行；关闭窗口不会停止它。' -ForegroundColor Gray
 }
 Write-Host ''
 
 if (-not $NoBrowser) {
-  Start-Process $lanUrl
+  Start-Process -FilePath 'explorer.exe' -ArgumentList $lanUrl
 }
 
-while ($true) { Start-Sleep -Seconds 3600 }
+if ($nodeProc) {
+  Wait-Process -Id $nodeProc.Id
+} else {
+  Read-Host '按回车关闭此窗口' | Out-Null
+}
