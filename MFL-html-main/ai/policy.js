@@ -16,6 +16,8 @@ const DEFAULT_WEIGHTS = {
   teammatePass: 0,
   teammatePassMode: 0, // 0=队友出牌一律过；1=队友比自己牌少才过；2=不因队友而过
   threatThreshold: 2, // 对手剩多少张时进入“必须压/可炸”状态
+  bombOwnerThreshold: 2, // 出牌者剩多少张时允许用炸
+  bombOpponentThreshold: 2, // 任意对手剩多少张时允许用炸
   valueWeight: 0, // 价值模型权重；0 表示不用价值模型
   control: 0, // 记牌器：无更大未知牌时的控制牌加分
   blockControl: 1, // 对手剩1~2张时，优先用记牌器判断“无更大未知牌”的控制牌封锁
@@ -264,6 +266,8 @@ function chooseFollow(observation, legalMoves, context, rng) {
       .map((player) => player.count),
   );
   const threatThreshold = context.weights.threatThreshold ?? 2;
+  const bombOwnerThreshold = context.weights.bombOwnerThreshold ?? 2;
+  const bombOpponentThreshold = context.weights.bombOpponentThreshold ?? 2;
   const threat = ownerCount <= threatThreshold || opponentMin <= threatThreshold;
 
   // 队友之间不炸；只考虑普通牌。
@@ -275,7 +279,11 @@ function chooseFollow(observation, legalMoves, context, rng) {
     return null;
   }
 
+  // 用炸只看出牌者是否快出完、或是否有对手只剩 1~2 张，不再“任一对手 ≤4 张”就炸。
+  const bombAllowed = !sameTeam
+    && (ownerCount <= bombOwnerThreshold || opponentMin <= bombOpponentThreshold);
   const nonBombs = pool.filter((move) => !isBomb(move));
+
   if (threat) {
     context.allowBomb = true;
     return pickBest(pool, context, rng);
@@ -290,8 +298,8 @@ function chooseFollow(observation, legalMoves, context, rng) {
     return null;
   }
 
-  // 只剩炸弹可压：对手很近时才炸，否则留炸。
-  if (ownerCount <= threatThreshold + 2 || opponentMin <= threatThreshold + 2) {
+  // 只剩炸弹可压：出牌者逼近或对手只剩 1~3 张时才炸，否则留炸。
+  if (bombAllowed) {
     context.allowBomb = true;
     return pickBest(pool, context, rng);
   }

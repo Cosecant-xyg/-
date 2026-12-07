@@ -119,4 +119,18 @@ function act(observation) {
   console.log('OK: D3 威胁时优先 4 星炸而非 5 星炸');
 }
 
+// D5-1：出牌者有 24 张、只是另一农民剩 4 张时，不为压单张王浪费炸弹。
+{
+  const hand = [...pick(8, 4), ...pick(3), ...pick(4), ...pick(5), ...pick(6), ...pick(7), ...pick(9), ...pick(10), ...pick(11)];
+  const currentCombo = createCombo({ type: 'single', mainRank: 17, cardCount: 1 });
+  const result = act(makeObservation({
+    hand,
+    counts: [6, 24, 10, 10, 4, 10],
+    currentCombo,
+    lastPlaySeat: 1,
+  }));
+  assert.strictEqual(result.action, 'pass');
+  console.log('OK: D5-1 非紧迫时不炸 4 张对手');
+}
+
 console.log('ALL POLICY REGRESSION TESTS PASSED');

@@ -13,6 +13,8 @@
       "teammatePass": 0,
       "teammatePassMode": 0,
       "threatThreshold": 2,
+      "bombOwnerThreshold": 4,
+      "bombOpponentThreshold": 1,
       "valueWeight": 40,
       "blockControl": 1,
       "control": 0
@@ -28,6 +30,8 @@
       "teammatePass": 0,
       "teammatePassMode": 1,
       "threatThreshold": 5,
+      "bombOwnerThreshold": 7,
+      "bombOpponentThreshold": 2,
       "valueWeight": 0,
       "blockControl": 1,
       "control": 0
