@@ -50,6 +50,25 @@ function Get-AddressOptions {
       } })
 }
 
+function Enable-RadminProxyBypass {
+  $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+  $current = (Get-ItemProperty -Path $key -Name ProxyOverride -ErrorAction SilentlyContinue).ProxyOverride
+  if ($null -eq $current) { $current = '' }
+  $parts = @($current -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  if ($parts | Where-Object { $_ -match '^26\.' }) { return $false }
+  $parts += '26.*'
+  Set-ItemProperty -Path $key -Name ProxyOverride -Value (($parts -join ';') + ';')
+  $signature = '[DllImport("wininet.dll", SetLastError = true)] public static extern bool InternetSetOption(IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);'
+  try {
+    $winInet = Add-Type -MemberDefinition $signature -Name 'WinInetProxy' -Namespace 'DdzNative' -PassThru
+  } catch {
+    $winInet = [DdzNative.WinInetProxy]
+  }
+  [void]$winInet::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0)
+  [void]$winInet::InternetSetOption([IntPtr]::Zero, 37, [IntPtr]::Zero, 0)
+  return $true
+}
+
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   $defaultNode = 'C:\Program Files\nodejs\node.exe'
   if (Test-Path $defaultNode) { $env:PATH = "C:\Program Files\nodejs;$env:PATH" }
@@ -122,6 +141,15 @@ if ($nodeProc) {
   Write-Host ' 该服务不是本窗口启动的，关闭窗口不会停止它。' -ForegroundColor Gray
 }
 Write-Host ''
+
+try {
+  if (Enable-RadminProxyBypass) {
+    Write-Host '已将 26.* 加入系统代理绕过列表（Radmin 网段）。' -ForegroundColor Yellow
+  }
+} catch {
+  Write-Host "自动配置代理绕过失败：$($_.Exception.Message)" -ForegroundColor Yellow
+  Write-Host '请在代理软件（Clash 等）的绕过列表手动加入 26.*' -ForegroundColor Yellow
+}
 
 if (-not $NoBrowser) {
   try {
