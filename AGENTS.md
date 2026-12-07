@@ -2,7 +2,7 @@
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
  task/gameplay-ui-host-rules
-**最近更新**：2026-12-07 16:35（Asia/Shanghai）  
+**最近更新**：2026-12-07 17:40（Asia/Shanghai）  
  main
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
@@ -26,6 +26,10 @@
 ## 1. 快速开始
 
 ### 1.1 启动游戏
+
+**一键开服（推荐）**：双击仓库根目录的 `启动游戏.cmd`，会自动启动服务端并用默认浏览器打开局域网地址。进入页面后点「创建 / 加入」，再点右上角「复制邀请链接」发给朋友即可（链接自带房间码）。关闭该窗口停止服务（若服务原本已在运行则不会停止）。
+
+手动方式：
 
 ```powershell
 cd E:\GAMES\Multiplayer_Fight_the_Landlord\MFL-html-main
@@ -118,6 +122,8 @@ git push
 | `replays/` | **历史对局复盘工具**：`replay.js` + `replay.cmd` + `README.md`；把游戏导出的 .txt 放进来即可复原手牌与逐手过程 | 记录 `.txt` 为个人数据，默认不入库（见 2.7） |
 | `.gitignore` | 忽略 `node_modules`、`*.log`、`(1)` 重复副本等 | 副本不进版本库 |
 | `.gitattributes` | 文本统一 `eol=lf`，图片/xlsx 视为二进制 | 避免跨平台换行差异 |
+| `启动游戏.cmd` | **一键开服入口**：双击自动启动服务并打开局域网地址 | 关闭窗口停止服务 |
+| `scripts/start-game.ps1` | 一键开服脚本：检查 Node、启动/复用服务、检测局域网 IP、打开浏览器 | `-NoBrowser` 只启动不打开 |
 
 ### 2.2 `MFL-html-main/` 服务端与前端
 
