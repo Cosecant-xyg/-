@@ -248,3 +248,30 @@ git push -u origin feat/seven-player  # 推上去
 > 启动：`cd MFL-html-main; .\start.ps1`；测试：`npm test`（需要 Node ≥ 18）。
 > 注意：`(1)` 结尾的重复文件已被 .gitignore 忽略，只改主文件。
 > 我主要改 ______，你主要改 ______，改之前先 `git pull`。
+---
+
+## 11. 故障：push / fetch 报 “Connection was reset” 或 “Could not connect to server”
+
+**不是授权问题，是网络问题。** 本机曾把 `github.com` 解析到 `20.205.243.166`，这个 IP 连不通；同一个域名解析到 `140.82.121.3` 就正常。
+
+已经做好的修复（一次即可，全局生效）：
+
+```powershell
+git config --global http.curloptResolve "github.com:443:140.82.121.3"
+```
+
+它让 git 直接连这个 IP，绕过不可用的 DNS 解析。
+
+**如果哪天又连不上**（GitHub 调整 IP），先测哪些 IP 能用：
+
+```powershell
+Test-NetConnection 140.82.121.3 -Port 443     # True = 可用
+```
+
+把能用的 IP 换进上面那条 `git config` 即可。
+
+**另一种更耐久的方案：改用 SSH。** 本机 `github.com:22` 是通的，不受 443 阻断影响；需要先把公钥加到你的 GitHub 账号（Settings → SSH and GPG keys），再执行：
+
+```powershell
+git remote set-url origin git@github.com:Cosecant-xyg/-.git
+```
