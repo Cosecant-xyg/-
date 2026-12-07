@@ -1,0 +1,19 @@
+# ---- 依赖与运行产物 ----
+node_modules/
+*.log
+server.err
+.env
+
+# ---- 系统 / 编辑器杂项 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*~
+*.swp
+
+# ---- 历史遗留的 "(1)" 重复副本 ----
+# 这些文件与主文件字节一致（server (1).js、public/app (1).js 等），
+# 内容不进版本库；本地保留只是为了不误删，正式代码一律改主文件。
+* (1).*

@@ -1,0 +1,32 @@
+{
+  "id": "scheme-C",
+  "description": "方案A牌数/可见性不变；地主1标记；普通农民2/4；独龙农民3/5",
+  "config": {
+    "farmerHand": 26,
+    "landlordWinNeed": 1,
+    "farmerWinMode": "split",
+    "farmerWinNormal": 2,
+    "farmerWinDragon": 3,
+    "showLandlordCards": true
+  },
+  "games": 3000,
+  "landlord": 1864,
+  "farmer": 1136,
+  "draw": 0,
+  "landlordRate": 0.6213333333333333,
+  "farmerRate": 0.37866666666666665,
+  "dragonRate": 0.15433333333333332,
+  "dragonLandlordRate": 0.5658747300215983,
+  "normalLandlordRate": 0.6314544737879385,
+  "avgTurns": 105.07433333333333,
+  "landlordCI": [
+    0.6038311039354511,
+    0.6385252173832228
+  ],
+  "farmerCI": [
+    0.36147478261677723,
+    0.39616889606454875
+  ],
+  "normalFarmerRate": 0.3685455262120615,
+  "dragonFarmerRate": 0.43412526997840173
+}

@@ -1,0 +1,520 @@
+# AGENTS.md — 项目总览与 Agent 操作手册
+
+**项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
+**最近更新**：2026-12-07 04:15（Asia/Shanghai）  
+**阅读对象**：接手本项目的其它 AI agent / 开发者  
+**维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
+
+---
+
+## 0. 当前状态速览
+
+- 游戏：6 人 / 3 副牌 / 2 个地主标记的多人斗地主，局域网 HTTP + SSE。
+- 已实现模式：`classic3`、`five2`、`six3`、`six2`；**7~12 人模式尚未实现**。
+- 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利。
+- AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型；已接入服务端机器人。10000 局纯 AI 自博弈：地主 78.73%、农民 21.27%。
+- UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧地主牌+调试 AI 手牌+可滚动历史；轮到自己全屏提示；历史含终局剩余牌并可导出 .txt。
+- 功能：调试者模式（仅看 AI 手牌）；AI 托管（地主选牌阶段起可开关，3 秒选牌预览，可取消）；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先。
+- 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
+- 工程状态：没有 git 仓库；项目内存在一组 `(1)` 重复副本，当前与主文件字节一致。
+- 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
+
+---
+
+## 1. 快速开始
+
+### 1.1 启动游戏
+
+```powershell
+cd E:\GAMES\Multiplayer_Fight_the_Landlord\MFL-html-main
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+# 默认 http://localhost:3000/
+# 指定端口： .\start.ps1 -Port 3001
+```
+
+或：
+
+```powershell
+cd E:\GAMES\Multiplayer_Fight_the_Landlord\MFL-html-main
+npm start
+```
+
+- 需要 Node.js ≥ 18。
+- `start.ps1` 会检查 Node 版本、端口占用，并打印局域网地址。
+- 创建房间时选择 3/5/6 人模式；加入已有房间会使用房间模式。
+- 单人调试：进入房间后点“补齐模拟用户”，补齐后开始。
+
+### 1.2 测试
+
+```powershell
+cd E:\GAMES\Multiplayer_Fight_the_Landlord\MFL-html-main
+npm test
+```
+
+等价于：
+
+```powershell
+node test/combo-engine.test.js
+node test/bomb-cross.test.js
+node test/ai.test.js
+```
+
+### 1.3 AI 训练/评估
+
+```powershell
+npm run ai:train   # 角色权重自博弈（探索；会重写 weights.json）
+npm run ai:tune    # 队友过牌/威胁阈值/炸弹保留调参（最终策略，写 weights.json）
+npm run ai:value    # 收集自博弈数据并训练地主/农民价值模型（写 value-model.json）
+npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
+npm run ai:league   # random / single / default / trained-v2 两两联赛
+```
+
+训练完成后需要**重启服务端**，`ai/agent.js` 才会重新加载 `weights.json` / `value-model.json`。
+
+### 1.4 概率模拟
+
+```powershell
+npm run probability
+# 或：node tools/bomb-probability.js 200000
+```
+
+输出标准局面下农民/普通地主/独龙三类手牌的星炸、王炸、王炸组成概率。
+
+---
+
+## 2. 文件地图
+
+### 2.1 根目录
+
+| 路径 | 用途 | 备注 |
+|---|---|---|
+| `AGENTS.md` | 本文件：项目总览、文件地图、协议、训练与维护规则 | **每次改动同步更新** |
+| `MFL多人斗地主-配置表.xlsx` | 用户编写的配置表：人数、副数、地主数、农民手牌、地主牌、胜利人数等 | 规则数据的源头；不要随意改 |
+| `规则基线-已确认.md` | **v3 权威规则基线**：玩法、胜利、炸弹、AI 相关结论 | 规则冲突时以此为准 |
+| `规则确认清单.md` | 历史选项记录（P0 清单） | 仅作历史参考，已被基线取代 |
+| `概率模拟-标准局面.md` | 标准局面星炸/王炸概率表、1 王≈2 星规则说明 | 概率与平衡参考 |
+| `AI训练-标准局面.md` | AI 第一版记录 | 历史版本，已被 v2 取代 |
+| `AI训练-标准局面-v2.md` | AI v2 报告：联赛、终局、价值模型、农民协作、指标 | 历史版本 |
+| `AI训练-标准局面-v3.md` | **当前 AI v3 报告**：记牌器特征、角色模型、10000 局纯 AI 胜率 | AI 状态以此为准 |
+
+### 2.2 `MFL-html-main/` 服务端与前端
+
+| 路径 | 用途 | 备注 |
+|---|---|---|
+| `MFL-html-main/server.js` | HTTP + SSE 服务端、牌型引擎、房间、机器人、动态胜利、结构化历史、调试/托管状态机 | **主服务端**；AI 通过 `createCombo` 等导出复用 |
+| `MFL-html-main/server (1).js` | `server.js` 的重复副本 | 当前字节一致；不要只改一份 |
+| `MFL-html-main/public/index.html` | 页面结构：顶部玩家、左记牌板、中状态/出牌/计分、右地主牌/调试/历史、底部手牌 | UI v3 |
+| `MFL-html-main/public/app.js` | 前端逻辑：加入、出牌、声明、胜利、炸弹动画、记牌板、历史、保存、轮次提示、调试面板、AI 托管 | 主前端 |
+| `MFL-html-main/public/style.css` | 页面样式、声明面板、一屏布局、记牌板、历史滚动、调试面板、托管预览、轮次提示 | 主样式 |
+| `MFL-html-main/public/index (1).html` | `index.html` 重复副本 | 当前一致 |
+| `MFL-html-main/public/app (1).js` | `app.js` 重复副本 | 当前一致 |
+| `MFL-html-main/public/style (1).css` | `style.css` 重复副本 | 当前一致 |
+| `MFL-html-main/start.ps1` | Windows 启动脚本（默认 3000） | 会检查 Node/端口/打印局域网地址 |
+| `MFL-html-main/start (1).ps1` | 启动脚本重复副本 | 当前一致 |
+| `MFL-html-main/package.json` | 依赖/脚本（start/test/probability/AI） | 无第三方依赖 |
+| `MFL-html-main/package (1).json` | `package.json` 重复副本 | 当前一致 |
+| `MFL-html-main/README.md` | 原项目 README（含启动/截图/ESC 摸鱼说明） | 旧文档，可能与现状有出入 |
+| `MFL-html-main/README (1).md` | README 重复副本 | 当前一致 |
+| `MFL-html-main/README.assets/` | README 截图 | 图片也有 `(1)` 副本 |
+| `MFL-html-main/.gitignore` | 原项目忽略规则 | 没有 `.git` |
+
+### 2.3 `MFL-html-main/config/`
+
+| 路径 | 用途 |
+|---|---|
+| `config/bomb-rules.js` | **王炸-星炸跨序列规则唯一配置**；`KING_POWER_TIERS` 字典 + `kingPower`/`starPower`/`compareKingToStar` |
+
+### 2.4 `MFL-html-main/ai/`（标准局面 AI）
+
+| 路径 | 用途 | 关键接口/说明 |
+|---|---|---|
+| `ai/simulator.js` | 标准局面模拟器：发牌、标记、地主/独龙、动态胜利、`playGame` | `dealStandard` / `observe` / `legalMoves` / `applyMove` / `applyPass` / `playGame` |
+| `ai/movegen.js` | 从手牌生成合法出牌 | `generateMoves(hand)`；覆盖单/对/顺/连对/三带/四带/飞机/星炸/王炸；附件只取“最便宜”的一组，未穷举所有附件组合 |
+| `ai/evaluate.js` | 手牌拆分/手数估计 | `countsFromCards` / `estimateMoves` / `handFeatures`；贪心估计，不是精确最小手数 |
+| `ai/policy.js` | 启发式策略 + 终局规划 + 价值模型接入 | `DEFAULT_WEIGHTS` / `makePolicy` / `findFinishPlan`；团队规则、炸弹保留、两步收尾 |
+| `ai/value.js` | 价值模型特征与逻辑回归 | **27 个特征**（含 6 个记牌器特征）；`extractFeatures`/`extractFeaturesFast`/`predict`/`trainValueModel` |
+| `ai/train.js` | 角色权重自博弈（数值探索） | **会重写 `weights.json`，并丢失 `tune` 的阈值/价值权重字段**；一般只作探索，最终用 `tune` |
+| `ai/tune-strategy.js` | 策略调参：队友过牌、威胁阈值、炸弹保留 | 写 `weights.json`；会保留已有 `valueWeight` 字段 |
+| `ai/train-value.js` | 价值模型数据收集 + 地主/农民分开训练 | 写 `value-model.json`；不修改权重 |
+| `ai/benchmark.js` | 多批纯 AI 自博弈胜率统计 | 写 `benchmark-result.json`，含 Wilson 置信区间 |
+| `ai/benchmark-result.json` | 最近一次纯 AI 评估结果 | 当前 5×2000=10000 局 |
+| `ai/agent.js` | 服务端机器人适配器 | 读取 `weights.json` + `value-model.json`；`chooseBotAction` / `chooseBotGroup` |
+| `ai/weights.json` | 最终角色权重 | 地主/农民分开；含 `valueWeight`/`blockControl` |
+| `ai/value-model.json` | 地主/农民两个线性价值模型 | 27 特征；`models.landlord` / `models.farmer` |
+| `ai/weights (1).json` 等 | **不存在**：AI 新文件没有 `(1)` 副本 | — |
+
+### 2.5 `MFL-html-main/test/`
+
+| 路径 | 覆盖内容 |
+|---|---|
+| `test/combo-engine.test.js` | 牌型识别、N 带 M、飞机、炸弹、同点拆分、比较 |
+| `test/bomb-cross.test.js` | 1 王≈2 星跨序列规则、王炸内部层级、无平局 |
+| `test/ai.test.js` | 标准局面发牌、手牌数、胜利阈值、合法出牌生成、10 局自博弈、手牌评估 |
+
+### 2.6 `MFL-html-main/tools/`
+
+| 路径 | 用途 |
+|---|---|
+| `tools/bomb-probability.js` | 标准局面完整发牌模拟：星炸/王炸/王炸组成概率 |
+
+---
+
+## 3. 配置表与模式
+
+### 3.1 Excel 列含义
+
+`MFL多人斗地主-配置表.xlsx` 的 `Sheet1`：
+
+| 列 | 含义 |
+|---|---|
+| A `人数 n` | 玩家数 |
+| B `牌副 m` | 牌堆副数 |
+| C `地主数 N` | 地主名额数 |
+| D `农民数 = n-N` | 农民数 |
+| E `总牌数 = 54*m` | 162/216 等 |
+| F `农民手牌数` | 每名农民初始手牌 |
+| G `地主牌总数 = E - n*F` | 地主牌池 |
+| H `每组地主牌数 = G/N` | 地主牌分组大小 |
+| I `地主手牌数 = F + G/N` | 地主拿组后的手牌 |
+| K `农民数:地主数` | 仅调参参考，**不参与游戏** |
+| L `农民总手牌:地主总手牌` | 仅调参参考，**不参与游戏** |
+| M `地主胜利所需人数 = ceil(C/2)` | 配置表参考值；实际用动态胜利 |
+| N `农民胜利所需人数 = ceil(D/2)` | 配置表参考值；实际用动态胜利 |
+| O `check` | 总牌数校验 |
+
+> **K/L 只是用户调参用的派生列，不参与规则、计分或平衡；任何 agent 不得把它们写入游戏逻辑。**
+
+### 3.2 代码中已实现的模式
+
+`server.js` 的 `GAME_MODES`：
+
+| 模式 id | 人数 | 副数 | 地主名额 | 农民手牌 | 每组地主牌 |
+|---|---:|---:|---:|---:|---:|
+| `classic3` | 3 | 1 | 1 | 17 | 3 |
+| `five2` | 5 | 2 | 2 | 20 | 4 |
+| `six3` | 6 | 3 | 2 | 25 | 6 |
+| `six2` | 6 | 2 | 2 | 17 | 3 |
+
+**7/8/9/10/11/12 人没有实现**；未知 mode 会静默回退 `classic3`。加模式时必须同时处理：不等地主牌组（7 人 3/3/2、11 人 5/4/4/4）、多标记指定流程、UI 选项、胜利动态值、测试。
+
+### 3.3 标准局面
+
+- 6 人 / 3 副 / 2 个地主标记。
+- 农民 25 张；普通地主 31 张（25+6）；独龙地主 37 张（25+12）。
+- 独龙出现率约 16.11%/局。
+- `ai/` 的所有训练/评估都在此局面。
+
+---
+
+## 4. 规则实现速查
+
+**权威规则**：`规则基线-已确认.md`（v3）。下面只是索引。
+
+### 4.1 牌型
+
+- 单张、对子、顺子（≥5，3~A，不含 2/王）、连对（≥3 对，3~A）。
+- N 带 M：`M=floor(N/2)` 组；类型 `none`/`single`/`pair`；同 N、主牌更大、类型相同才能压。
+- 飞机：a 组连续三张；类型 `none`/`single`/`pair`；禁止部分带牌；同 a、b 更大、类型相同才能压。
+- 星炸：n≥4 非王同点；同 n 比点数，n 不同大 n 压小 n。
+- 王炸：m≥2 任意王；同 m 比大王数，m 不同大 m 压小 m。
+
+### 4.2 跨序列 1 王≈2 星
+
+`config/bomb-rules.js`：
+
+```text
+星炸战力 = 星数
+n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
+             2n + 1.5   （b >= ceil(n/2)）
+```
+
+等价于：
+
+- n 王炸 > 2n 星炸；
+- n 王炸 vs (2n+1) 星炸：b ≥ ceil(n/2) 时王炸胜；
+- n 王炸 < (2n+2) 星炸。
+
+**改跨序列规则只改这张字典/公式，不要改 `canBeat` 的其它分支。**
+
+### 4.3 声明
+
+- 前端选牌后 `/api/action` `preview`，服务端返回 `combos`（含 `key`、`label`、`beatsCurrent`）。
+- `play` 请求体：`cardIds` + `declaredKey`。
+- 唯一解释可自动；多解释必须声明，否则 400 返回可选项。
+- 同点拆分：4 张 = 4星炸/四带零/三带一；5 张 = 5星炸/五带零/三带二；6 张 = 6星炸/六带零/四带二单。
+
+### 4.4 动态胜利
+
+在④发地主牌之后、⑤初次出牌之前计算：
+
+- 地主：已出完地主的名额和 ≥ `ceil(总名额/2)`；
+- 农民：已出完农民人数 ≥ `ceil(局内实际农民人数/2)`。
+- 6 人局一人拿 2 个名额时，农民阈值是 **3**，不是配置表的 2；这是动态规则的结果。
+- 字段：`landlordMarkerTotal`、`landlordWinNeed`、`farmerWinNeed`、`landlordFinishedMarkers`、`farmerFinishedCount`。
+
+---
+
+## 5. 服务端与协议
+
+### 5.1 入口
+
+- `MFL-html-main/server.js`：HTTP 服务器 + SSE；`server.listen` 仅在 `require.main === module` 时执行。
+- 端口：`process.env.PORT` 或 3000。
+- 静态文件：`public/index.html`、`public/app.js`、`public/style.css`。
+
+### 5.2 HTTP 接口
+
+| 方法/路径 | 作用 |
+|---|---|
+| `POST /api/join` | 加入/创建房间；body：`name`、`roomCode`、`playerId`、`mode`、`debug` |
+| `POST /api/leave` | 退出房间 |
+| `POST /api/action` | 通用动作 |
+| `GET /api/events` | SSE；query：`roomCode`、`playerId` |
+
+`/api/action` 的 `action`：
+
+| action | 说明 |
+|---|---|
+| `start` | 开始对局（要求满员在线） |
+| `bid` | 叫分（classic3） |
+| `addBots` | 补齐模拟用户 |
+| `assignLandlord` | 多标记玩家指定/保留名额 |
+| `claimLandlordGroup` | 地主认领一组地主牌 |
+| `selectFirstPlayer` | 地主决定首家 |
+| `play` | 出牌；body：`cardIds`、`declaredKey` |
+| `pass` | 不要 |
+| `toggleAutoPlay` | 开/关人类玩家 AI 托管；body：`enabled` |
+| `restart` | 再来一局 |
+| `chat` | 聊天 |
+| `preview` | 预览选牌的合法解释；body：`cardIds` |
+| `escapeClose` | 老板键：广播隐藏页面 |
+
+SSE 事件：`state`、`left`、`escapeClose`。
+
+### 5.3 状态字段（`state`）
+
+常用：`phase`、`round`、`viewerSeat`、`turnSeat`、`landlordSeats`、`landlordEntitlements`、`markerCounts`、`currentCombo`、`currentCards`、`lastPlaySeat`、`passCount`、`winnerSeat`、`settlement`、`players[]`、`yourHand[]`、`landlordGroups[]`、`victory` 相关字段。
+
+UI v3 新增/依赖：
+
+- `playedCards[]`：本局已打出的所有牌（公开信息）；
+- `playedCounts`：按 rank 聚合的已出牌数量，左侧记牌板使用；
+- `history[]`：`{ts, round, text, event?}`；`event.type` 为 `setup` / `aiPreference` / `play` / `lowCards` / `finish` / `victory`；
+  - `setup`：`{players:[{seat,name,role,entitlement}], landlordGroups:[{groupId,index,seat,name,role,cards}]}`，在进入 playing 时记录；
+  - `aiPreference`：`{preferences:[{seat,name,groups:[{groupId,index,score}],preferredGroupId,preferredGroupIndex,preferredScore}], assignment:[{groupId,index,seat,name}], reason}`；仅 2AI 地主时记录；
+  - `play`：`{seat,name,role,comboLabel,cardText}`；
+  - `lowCards`：`{seat,name,role,count}`，玩家剩余牌首次进入/变化到 1~2 张时记录；
+  - `finish`：`{seat,name,role,position}`；
+  - `victory`：`{camp,winnerSeat,name,unitScore}`；
+- `history` 当前最多保留 300 条，前端取最近 200 条；历史面板只显示当前 `round` 的结构化事件，保存时导出当前局。
+- `remainingHands[]`：仅 `phase === 'ended'` 时返回未出完玩家的 `{seat,name,role,cards}`；历史/导出追加剩余牌。
+- `debugHands[]`：仅 `viewer.isDebug` 时返回**其它 AI** 的 `{seat,name,role,cards}`；人类玩家手牌永不进入该字段。
+- `canAutoPlay` / `yourAutoPlay` / `autoPlayPreview`：AI 托管状态；预览只发给开启托管的本人，包含 `action`、`cards`、`combo`、`deadline`、`remainingMs`。
+- `players[].isDebug`：玩家是否调试者（仅用于显示/协议，不授予人类手牌权限）。
+
+`currentCombo` 是 `publicCombo`：`type`、`bombKind`、`label`、`key`、`n`、`m`、`attachType`、`a`、`b`、`mainRank`、`cardCount` 等。
+
+### 5.4 机器人
+
+- 服务端机器人现在使用 `ai/agent.js`：
+  - `chooseBotAction(room, seat)`：只读取自己手牌 + 公共信息；
+  - `chooseBotGroup(room, seat)`：按手数估计选择地主牌组；
+  - 懒加载，避免 `server.js` ↔ `ai/agent.js` 循环依赖。
+- `room.playedCards` 记录已出牌，`buildState` 已暴露 `playedCards` / `playedCounts`，供前端记牌板和 AI 观察。
+- 服务端 AI 使用 `weights.json` + `value-model.json`；更新模型后需重启服务端。
+- 叫分、首家选择仍是简单规则，未接入 AI。
+
+### 5.5 桌面 UI v3（2026-12-07）
+
+目标：1366×768 起整页不滚动；上侧玩家信息、下侧自己手牌保持；两翼加宽、中央收窄。
+
+- **顶部**：`#opponents`，按座次显示其他玩家，横排等宽。
+- **布局**：`grid-template-columns: minmax(230px,18%) minmax(0,1fr) minmax(320px,24%)`；左/右栏在宽屏按比例继续变宽，中央不再占满。
+- **左侧**：`#cardCounter`，从上到下 `大王 → 小王 → 2 → A → … → 4 → 3`；每行“牌面 + 方块 + x/总数”。
+  - 普通牌总数 `4 × deckCount`（3 副=12），王总数 `deckCount`（3 副=3）。
+  - 方块按已出数量点亮；数据来自 `playedCounts`。
+- **中间**（状态/计分行居中）：
+  - 三行状态：模式/局势；当前操作/地主；地主进度/农民进度；
+  - 方框出牌区：出牌者昵称+身份（加粗）→ 牌面 → 牌型（加粗）；
+  - 底分/倍率/结算同一行；
+  - 按座次**一列**得分榜：“昵称 —— 剩余张数 —— 分数”，剩余 ≤2 张标红；
+  - 地主牌在 `waiting/bidding/landlordAssignment/landlordCardSelection/firstPlayerSelection` 显示在中间；`playing/ended` 移到右侧。
+- **右侧**：地主牌（打牌阶段）在上；调试者模式下有可折叠“调试：AI 手牌”面板；历史记录在下，内部滚动。
+  - 出牌：`昵称（身份）——牌型：牌面`；出完：`身份-昵称-已出完牌`；胜利：`x阵营胜利`；终局：`身份-昵称-剩余N张：牌面`。
+  - 开局：`开局身份：...` + `地主牌：谁（身份）第几组：牌面`。
+  - 2AI 地主：`AI地主偏好：昵称：第1组分数 / 第2组分数，偏好…；分配：…`。
+  - 剩余 ≤2 张：`昵称（身份）剩余 N 张牌`（首次进入/变化时）。
+  - 历史只显示当前 `round` 的 `event` 结构化记录；结束后“保存本局记录”下载 `.txt`（未结束时按钮隐藏）。
+- **轮到自己**：全屏大字“轮到你出牌”，2 秒后自动消失；开启 AI 托管时跳过该提示，直接显示 3 秒选牌预览。
+- **一屏约束**：`html/body/#app` 高度 100vh、`overflow:hidden`；手牌单行重叠排列，37 张也能放下；窄于约 1000px 才回退为页面滚动。
+
+### 5.6 地主选牌 / 调试 / AI 托管
+
+- **1 真人 + 1 AI 地主**：真人优先；AI 在 `currentBotTurnPlayer` 中等待任何真人地主选完，之后才拿剩余组。
+- **2 真人地主**：并发抢组，先到先得（`claimLandlordGroup` 的 claimedBy 校验）。
+- **2 AI 地主**：每个 AI **只用自己的手牌**分别评估两组牌（拿组后的预计手数归一化为总分 100 的偏好分），形成自己的偏好组；偏好不同各拿；偏好相同则偏好分高者拿，分数相同按“先出牌地主”规则（地主到下一地主之间农民数最多，另用座位号兜底）。不再同时用两个地主手牌算总手数。`aiPreference` 事件记录两组偏好分、偏好组、最终分配和 tie-break 原因。
+- **调试者模式**：加入时 `debug:true`；`buildState` 只给该玩家返回其它 **AI** 的 `debugHands`；人类玩家手牌永不下发。前端右侧面板默认折叠，点击展开。
+- **AI 托管**：
+  - `toggleAutoPlay {enabled}`；允许阶段 `landlordCardSelection` / `firstPlayerSelection` / `playing`。
+  - 开启后轮到本人时，服务端先选牌，写入 `autoPlayPreview`（只发给本人），广播给前端；3 秒后自动 `play/pass`。
+  - 玩家可点“取消托管”或直接手动出牌/不要；手动操作会关闭托管。
+  - 每局 `makeRound` 清空托管状态；AI 复用 `ai/agent.js` 的角色/手牌/公开记牌信息。
+
+---
+
+## 6. AI 系统（标准局面）
+
+### 6.1 数据流
+
+```text
+dealStandard
+  → observe(public + own hand)
+  → generateMoves
+  → policy.chooseAction（评分/团队/终局/价值）
+  → applyMove / applyPass
+  → 动态胜利
+```
+
+### 6.2 AI 文件职责
+
+| 文件 | 职责 |
+|---|---|
+| `simulator.js` | 完整标准对局；训练/联赛/测试共用 |
+| `movegen.js` | 生成合法出牌；附件只取“最便宜”组，不是全枚举 |
+| `evaluate.js` | 贪心手数估计；用于评分和组牌 |
+| `policy.js` | 启发式评分、队友规则、终局 `findFinishPlan`、价值模型附加项、记牌器封锁 |
+| `value.js` | 27 特征 + 逻辑回归（含未知牌/控制牌/潜在炸弹） |
+| `train.js` | 角色数值权重探索；会重写 `weights.json` |
+| `tune-strategy.js` | 调 `teammatePassMode` / `threatThreshold`；保留 `valueWeight` |
+| `train-value.js` | 2500 局自博弈收集，地主/农民分开训练 |
+| `benchmark.js` | 多批纯 AI 自博弈胜率与置信区间 |
+| `league.js` | 4-agent 联赛 |
+| `agent.js` | 服务端适配；加载角色权重/角色价值模型 |
+
+### 6.3 最终权重（`ai/weights.json`）
+
+- 地主：`threatThreshold=2`、`teammatePassMode=0`、`breakBomb=30`、`valueWeight=40`、`blockControl=1`；
+- 农民：`threatThreshold=5`、`teammatePassMode=1`、`breakBomb=15`、`valueWeight=0`、`blockControl=1`。
+- 农民不使用价值模型（实测高权重会降胜率），使用记牌器 `blockControl` 封锁对手 1~2 张。
+
+### 6.4 当前指标
+
+- 最终 AI 对默认策略（2000 局/阵营）：地主 **86.35%**，农民 **27.85%**。
+- 纯 AI 自博弈（5 批次 × 2000 = 10000 局）：地主 **78.73%**（95% CI 77.92~79.52），农民 **21.27%**（20.48~22.08）。
+- 独龙率 15.77%；独龙地主胜率 74.25%，普通双地主局地主胜率 79.57%。
+- 价值模型：2500 局 / 545,378 样本；地主准确率 76.40%，农民 70.50%。
+
+### 6.5 AI 注意点
+
+- AI **不能读取其它玩家手牌**；记牌器特征只由自己手牌 + 公开已出牌推导。
+- 最终地主使用价值模型；农民价值权重 0，靠 `blockControl` 使用记牌器。
+- 终局搜索只做自己手牌的 3 步规划；采样搜索实验未超过现策略，未接入。
+- 训练脚本会写 JSON；更新后重启服务端/重新加载 AI。
+- 标准局面地主明显强势；10000 局自博弈是后续平衡调整的基线。
+
+---
+
+## 7. 测试与验收
+
+```powershell
+cd E:\GAMES\Multiplayer_Fight_the_Landlord\MFL-html-main
+npm test
+```
+
+预期：
+
+- `combo-engine.test.js`：`ALL TESTS PASSED`
+- `bomb-cross.test.js`：`ALL CROSS-RULE TESTS PASSED`
+- `ai.test.js`：`ALL AI TESTS PASSED`
+
+如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
+
+```powershell
+$env:PORT='3999'; node server.js
+# 另开客户端/脚本，加入 six3，addBots，start
+```
+
+**不要**在运行中的 GUI 端口（当前 runtime 是 `http://127.0.0.1:61469`）上启动替代服务器；测试用独立端口（如 3999）。
+
+---
+
+## 8. 环境与常见坑
+
+1. **Windows PowerShell 的 `npm.ps1` 可能被禁止执行**：用 `npm.cmd`，或直接用 `node` 执行测试脚本。
+2. **中文输出乱码**：PowerShell 先设 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()`。
+3. **没有第三方依赖**：`package.json` 无 dependencies；不要随意 `npm install` 引入大依赖。
+4. **Node 版本 ≥18**：`start.ps1` 会检查。
+5. **重复副本**：`server (1).js`、`public/* (1)` 等当前与主文件一致。**修改主文件后必须同步副本**，或经用户同意删除副本。
+6. **没有 git**：改动前自行备份（或初始化 git，但需用户同意）。
+7. **未知 mode 静默回退 classic3**：7~12 人未实现；请求 7 人模式会变成 3 人。
+8. **6 人合并地主的农民阈值是 3**：动态规则；不是配置表的 2。
+9. **K/L 列不参与游戏**：不要写进任何逻辑。
+10. **`ai:train` 会重写 `weights.json`**：最终策略请用 `ai:tune`（会保留 `valueWeight`）；`ai:train` 只作探索。
+11. **AI 模型/权重更新后重启服务端**：`agent.js` 只加载一次。
+12. **声明 UI 依赖 `preview` + `declaredKey`**：不要绕过声明直接出同点多解释牌。
+13. **`playedCards` 只在房间内存中**：没有持久化；AI 依赖它做公开信息。
+14. **4 星炸在 3 副牌中极常见**：炸弹倍率/平衡需谨慎。
+
+---
+
+## 9. 已知限制与待办
+
+### 9.1 规则/模式
+
+- 7~12 人模式未实现。
+- 7/11 人的不等地主牌组（3/3/2、5/4/4/4）未实现；当前 `landlordGroupSize` 是标量。
+- 7+ 一人多标记的指定流程原代码只处理“恰好一个标记座位”；需改成逐人多标记队列。
+- 结算公式仍是原实现（底分 10、炸弹翻倍、按实际地主/农民人数分摊）；未按配置表/平衡重做。
+- 地主标记牌是否公开具体牌面、2 王附件等边界尚未最终定。
+
+### 9.2 AI
+
+- 价值模型是线性逻辑回归，地主侧准确率约 76.4%、农民侧约 70.5%；农民最终未启用价值模型。
+- 终局搜索只规划自己手牌，不做对手手牌采样/MCTS。
+- 农民协作有提升但仍是简单规则；标准局面地主强势。
+- 训练/验证有抽样波动；联赛 200 局/对阵，800 局验证。
+- 5/6 其它模式可复用策略但未专门训练。
+- **2AI 地主选牌**：独立偏好分配，每个 AI 只用自己的手牌评估两组，不共享私有手牌；按预计手数归一化，偏好不同各拿，相同则高分者拿，同分按先出牌地主；仅支持当前 2 个地主/2 组牌。
+- **1 真人+1AI** 真人优先时，AI 会一直等待真人选完；真人挂机不会超时接管。
+- **调试者模式**只在加入房间时设置；中途切换需重新加入/刷新。
+- **AI 托管**每局开始会清空；单次预览 3 秒；托管复用最终 AI（含记牌器特征/价值模型）。
+- 调试面板展开后右侧历史区域会变小，需折叠调试面板恢复。
+- `lowCards` 只在玩家剩余牌首次进入/变化到 1~2 张时记录一次，不在每次过牌重复；`setup` 只在进入 playing 时记录一次。
+- 历史导出包含 `setup`、`play`（昵称+身份）、`lowCards`、`finish`、`victory` 和终局剩余牌。
+
+### 9.3 工程
+
+- 没有 git；重复副本需手工同步。
+- 没有 CI；测试靠 `npm test`。
+- Excel 是二进制，修改需 openpyxl（不要手改 XML）。
+- 新增 UI/托管/调试字段后，所有 `(1)` 副本与 AGENTS.md 需同步；服务端改动后重启才加载新逻辑。
+
+---
+
+## 10. 维护协议（每次改动必做）
+
+1. **改文件前先读本文件 + `规则基线-已确认.md`**，确认规则与现状。
+2. **改规则**：更新 `规则基线-已确认.md`，必要时更新 `概率模拟-标准局面.md`、`AI训练-标准局面-v2.md`。
+3. **改服务端/协议**：更新本文件第 4/5 节；同步 `server (1).js`。
+4. **改前端**：同步 `public/* (1)` 副本。
+5. **改 AI**：更新 `AI训练-标准局面-v2.md` 的指标/权重说明；同步 `ai/weights.json` / `value-model.json`（无副本）。
+6. **增删文件**：更新本文件第 2 节文件地图。
+7. **每次收尾**：运行 `npm test`；如有服务端改动，跑一局 6 人标准局。
+8. **更新本文件顶部“最近更新”时间**。
+
+---
+
+## 11. 推荐阅读顺序（新 agent）
+
+1. 本文件 `AGENTS.md`
+2. `规则基线-已确认.md`（v3）
+3. `MFL多人斗地主-配置表.xlsx`（只看结构；K/L 忽略）
+4. `MFL-html-main/server.js`（先看 `GAME_MODES`、`listCombos`、`canBeat`、`finishPlayer`、`handleAction`）
+5. `MFL-html-main/public/app.js`（声明面板、胜利进度、记牌板、历史、保存、轮次提示）
+6. `概率模拟-标准局面.md`（平衡背景）
+7. `AI训练-标准局面-v3.md` + `ai/`（AI 现状）
+8. `test/*.js`（验收口径）
+
+---
+
+**最后提醒**：本项目的规则/协议/AI 状态都在快速演进。任何“我记得是这样”的判断都必须先回到本文件、规则基线和测试；**不要让 AGENTS.md 与实际代码脱节**。

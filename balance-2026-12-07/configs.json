@@ -1,0 +1,45 @@
+{
+  "fixed": {
+    "playerCount": 6,
+    "deckCount": 3,
+    "landlordCount": 2
+  },
+  "current": {
+    "farmerHand": 25,
+    "groupSize": 6,
+    "landlordWinNeed": 1,
+    "farmerWinMode": "dynamic",
+    "showLandlordCards": true
+  },
+  "proposalA": {
+    "id": "proposal-A",
+    "farmerHand": 26,
+    "groupSize": 3,
+    "landlordWinNeed": 2,
+    "farmerWinMode": "split",
+    "farmerWinNormal": 3,
+    "farmerWinDragon": 4,
+    "showLandlordCards": true,
+    "expected": {
+      "landlordRate": 0.4786666666666667,
+      "farmerRate": 0.5213333333333333,
+      "diffPp": 4.27
+    }
+  },
+  "proposalB": {
+    "id": "proposal-B",
+    "farmerHand": 26,
+    "groupSize": 3,
+    "landlordWinNeed": 2,
+    "farmerWinMode": "split",
+    "farmerWinNormal": 3,
+    "farmerWinDragon": 4,
+    "showLandlordCards": false,
+    "expected": {
+      "landlordRate": 0.482,
+      "farmerRate": 0.518,
+      "diffPp": 3.6
+    }
+  },
+  "note": "只改配置；不改变牌副数 3、地主数 2、牌型/计分框架。"
+}

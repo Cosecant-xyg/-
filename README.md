@@ -1,1 +1,58 @@
-# -
+# MFL 多人斗地主（Multiplayer_Fight_the_Landlord）
+
+6 人 / 3 副牌 / 2 个地主标记的局域网多人斗地主，Node.js 原生 HTTP + SSE，无第三方依赖。
+
+- **已实现模式**：`classic3`（3 人 1 副）、`five2`（5 人 2 副）、`six3`（6 人 3 副）、`six2`（6 人 2 副）
+- **AI**：标准局面（6 人 / 3 副）启发式 + 终局规划 + 记牌器特征 + 线性价值模型，已接入服务端机器人
+- **UI**：v3 桌面一屏布局（1366×768 起），记牌板 / 结构化历史 / AI 托管 / 调试者模式
+- **未实现**：7~12 人模式
+
+## 快速开始
+
+需要 Node.js ≥ 18。
+
+```powershell
+cd MFL-html-main
+.\start.ps1            # 默认 http://localhost:3000/
+# 指定端口： .\start.ps1 -Port 3001
+```
+
+或 `npm start`。创建房间时选 3/5/6 人模式；单人调试可在房间里点「补齐模拟用户」。
+
+## 测试
+
+```powershell
+cd MFL-html-main
+npm test
+```
+
+覆盖牌型引擎（`test/combo-engine.test.js`）、跨序列 1 王≈2 星（`test/bomb-cross.test.js`）、AI 模拟器（`test/ai.test.js`）。
+
+## 目录结构
+
+| 路径 | 内容 |
+|---|---|
+| `MFL-html-main/` | 服务端 + 前端 + AI + 测试（主程序） |
+| `MFL-html-main/server.js` | HTTP/SSE 服务端、牌型引擎、房间与机器人 |
+| `MFL-html-main/public/` | 页面、前端逻辑、样式 |
+| `MFL-html-main/ai/` | 模拟器、策略、价值模型、训练与评估脚本 |
+| `MFL-html-main/config/bomb-rules.js` | 王炸-星炸跨序列规则的唯一配置 |
+| `balance-2026-12-07/` | 平衡性配置实验包（独立脚本，不改主程序） |
+| `历史对局/` | 导出的对局记录 `.txt` |
+
+## 文档
+
+| 文档 | 说明 |
+|---|---|
+| `AGENTS.md` | 项目总览、文件地图、协议、维护规则（先读这个） |
+| `规则基线-已确认.md` | **权威规则基线**，规则冲突时以此为准 |
+| `概率模拟-标准局面.md` | 星炸/王炸概率与平衡参考 |
+| `AI训练-标准局面-v3.md` | 当前 AI 指标与做法 |
+| `MFL多人斗地主-配置表.xlsx` | 人数/副数/地主数等规则配置 |
+| `GIT-协作指南.md` | 怎么用 git 和同学同步代码（新手向） |
+
+## 协作
+
+代码用 git 管理，远端仓库在 GitHub。日常流程见 [`GIT-协作指南.md`](GIT-协作指南.md)。
+
+改代码前请先读 `AGENTS.md`；改动后跑 `npm test`，并同步更新 `AGENTS.md` 里的事实性描述。
