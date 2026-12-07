@@ -99,6 +99,10 @@ function chooseBotAction(room, seat) {
 function chooseBotGroup(room, seat) {
   const groups = room.landlordGroups.filter((group) => group.claimedBy === null);
   if (!groups.length) return null;
+  // 测试模式关闭“地主牌可见”时，AI 也不能偷看，随机选一组。
+  if (room.roundMode && room.roundMode.landlordCardsVisible === false) {
+    return groups[Math.floor(Math.random() * groups.length)];
+  }
   let best = groups[0];
   let bestMoves = Infinity;
   for (const group of groups) {

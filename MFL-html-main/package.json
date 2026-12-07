@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/combo-engine.test.js && node test/bomb-cross.test.js && node test/ai.test.js && node test/policy-regression.test.js && node test/pimc.test.js",
+    "test": "node test/combo-engine.test.js && node test/bomb-cross.test.js && node test/ai.test.js && node test/policy-regression.test.js && node test/pimc.test.js && node test/mode-config.test.js",
     "probability": "node tools/bomb-probability.js 200000",
     "ai:train": "node ai/train.js --games=200 --generations=6 --mutants=6",
     "ai:tune": "node ai/tune-strategy.js --games=200",

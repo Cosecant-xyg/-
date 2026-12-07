@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-07 19:10（Asia/Shanghai）  
+**最近更新**：2026-12-07 20:05（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -10,11 +10,11 @@
 ## 0. 当前状态速览
 
 - 游戏：6 人 / 3 副牌 / 2 个地主标记的多人斗地主，局域网 HTTP + SSE。
-- 已实现模式：`classic3`、`five2`、`six3`、`six2`；**7~12 人模式尚未实现**。
+- 已实现模式：`classic3`、`five2`、`six3`、`six2`、`six3balance`（6 人 · 3 副 · 2 地主 · 平衡性调整）、`six3test`（6 人 · 3 副 · 2 地主 · 测试模式）；**7~12 人模式尚未实现**。
 - 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利。
 - AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型 + **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入终局 PIMC（配对旧策略两阵营各 +5.33pp）；2000 局 PIMC 自博弈地主 80.25%、农民 19.75%。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
-- 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主选牌阶段起可开关，地主选组/首家/出牌均可自动，3 秒预览，可取消）；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮。
+- 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主选牌阶段起可开关，地主选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
 - 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；重复副本已清理，文档集中在 `docs/`；`balance-2026-12-07/` 只保留报告、脚本与配置；对局记录不入库，统一放 `replays/` 并用其中的 `replay.js` 复原。
 - 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
@@ -45,7 +45,7 @@ npm start
 
 - 需要 Node.js ≥ 18。
 - `start.ps1` 会检查 Node 版本、端口占用，并打印局域网地址。
-- 创建房间时选择 3/5/6 人模式；加入已有房间会使用房间模式。
+- 创建房间时选择 3/5/6 人模式；勾选「测试模式」可创建 6 人 · 3 副 · 2 地主的参数测试房间（创建后不可退出）；加入已有房间会使用房间模式。
 - 单人调试：进入房间后点“补齐模拟用户”，补齐后开始。
 
 ### 1.2 测试
@@ -61,6 +61,9 @@ npm test
 node test/combo-engine.test.js
 node test/bomb-cross.test.js
 node test/ai.test.js
+node test/policy-regression.test.js
+node test/pimc.test.js
+node test/mode-config.test.js
 ```
 
 ### 1.3 AI 训练/评估
@@ -168,6 +171,7 @@ git push
 | `test/ai.test.js` | 标准局面发牌、手牌数、胜利阈值、合法出牌生成、10 局自博弈、手牌评估 |
 | `test/policy-regression.test.js` | 策略回归：终局 1 张封锁（G12-1/G20-1/P2-1）、不拆炸接小牌（G20-2）、弱炸优先（D3）、非紧迫不炸（D5-1） |
 | `test/pimc.test.js` | 终局 PIMC：世界采样、合法出牌、同局面可复现、单次决策耗时上限 |
+| `test/mode-config.test.js` | 模式配置：各模式发牌总数守恒、`six3balance`/`six3test` 参数、测试模式 23~26 张对应地主组 12/9/6/3、显式胜场阈值覆盖 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -237,6 +241,12 @@ node replay.js --all --out report.txt     # 全部写进一个文件
 | `five2` | 5 | 2 | 2 | 20 | 4 |
 | `six3` | 6 | 3 | 2 | 25 | 6 |
 | `six2` | 6 | 2 | 2 | 17 | 3 |
+| `six3balance` | 6 | 3 | 2 | 26 | 3 |
+| `six3test` | 6 | 3 | 2 | 25（默认，可调 23~26） | 6（默认，随农民手牌变化） |
+
+> `six3balance`：农民 26 张、每组地主牌 3 张；**地主胜利条件与标准模式相同**（2 个名额时出完 1 个即胜）；农民仍按 `ceil(实际农民数/2)` → 普通 2 人、独龙 3 人；地主牌选组前可见。
+>
+> `six3test`：创建时勾选「测试模式」进入，**创建后不可退出**。每局开始前主机可设：农民手牌 23/24/25/26（地主组 12/9/6/3）、地主胜场 1/2 个名额、农民胜场 自动/2/3 人、地主牌 可见/隐藏。其它规则同标准模式。
 
 **7/8/9/10/11/12 人没有实现**；未知 mode 会静默回退 `classic3`。加模式时必须同时处理：不等地主牌组（7 人 3/3/2、11 人 5/4/4/4）、多标记指定流程、UI 选项、胜利动态值、测试。
 
@@ -293,6 +303,7 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 - 地主：已出完地主的名额和 ≥ `ceil(总名额/2)`；
 - 农民：已出完农民人数 ≥ `ceil(局内实际农民人数/2)`。
 - 6 人局一人拿 2 个名额时，农民阈值是 **3**，不是配置表的 2；这是动态规则的结果。
+- `six3balance` 不覆盖地主阈值（保持 `ceil(总名额/2)`）；`six3test` 可显式把地主阈值设为 1 或 2、农民阈值设为 2 或 3，其余情况按动态规则。
 - 字段：`landlordMarkerTotal`、`landlordWinNeed`、`farmerWinNeed`、`landlordFinishedMarkers`、`farmerFinishedCount`。
 
 ---
@@ -309,7 +320,7 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 
 | 方法/路径 | 作用 |
 |---|---|
-| `POST /api/join` | 加入/创建房间；body：`name`、`roomCode`、`playerId`、`mode`、`debug` |
+| `POST /api/join` | 加入/创建房间；body：`name`、`roomCode`、`playerId`、`mode`、`testMode`、`debug`（`testMode:true` 且创建新房间时强制 `six3test`） |
 | `POST /api/leave` | 退出房间 |
 | `POST /api/action` | 通用动作 |
 | `GET /api/events` | SSE；query：`roomCode`、`playerId` |
@@ -326,7 +337,9 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 | `selectFirstPlayer` | 地主决定首家 |
 | `play` | 出牌；body：`cardIds`、`declaredKey` |
 | `pass` | 不要 |
-| `toggleAutoPlay` | 开/关人类玩家 AI 托管；body：`enabled` |
+| `toggleAutoPlay` | 开/关人类玩家 AI 托管；body：`enabled`、可选 `keep` |
+| `toggleKeepAutoPlay` | 开/关“保持 AI 托管”；body：`enabled`；允许在 `ended` 阶段取消自动开局 |
+| `setTestConfig` | 测试模式主机修改下一局参数；body：`config`（`farmerHandCount`/`landlordWinNeed`/`farmerWinNeed`/`landlordCardsVisible`） |
 | `restart` | 再来一局 |
 | `chat` | 聊天 |
 | `preview` | 预览选牌的合法解释；body：`cardIds` |
@@ -355,6 +368,9 @@ UI v3 新增/依赖：
 - `hostId` / `isHost`：房间创建者；主机退出时服务端关闭房间并向其它人类发送 `hostLeft`，前端回到创建/加入页面。
 - `debugHands[]`：仅 `viewer.isDebug` 时返回**其它 AI** 的 `{seat,name,role,cards}`；人类玩家手牌永不进入该字段。
 - `canAutoPlay` / `yourAutoPlay` / `autoPlayPreview`：AI 托管状态；预览只发给开启托管的本人，包含 `action`（`play`/`pass`/`claimGroup`/`firstPlayer`）、`cards`、`combo`、`groupId`、`groupIndex`、`firstSeat`、`label`、`deadline`、`remainingMs`。
+- `canKeepAutoPlay` / `yourKeepAutoPlay`：保持托管；`yourKeepAutoPlay` 在本局结束后仍为 true，新一局自动恢复托管。
+- `autoRestartAt`：主机开启保持托管后，本局结束的自动开局时间戳（毫秒）；0 表示无自动开局。
+- `testMode` / `testConfig` / `canEditTestConfig` / `roundSettings`：测试模式房间标记、下一局参数、主机是否可改（仅 waiting/ended）、当前局实际参数（农民手牌/地主组/地主阈值/农民阈值/地主牌可见）。
 - `players[].isDebug`：玩家是否调试者（仅用于显示/协议，不授予人类手牌权限）。
 
 `currentCombo` 是 `publicCombo`：`type`、`bombKind`、`label`、`key`、`n`、`m`、`attachType`、`a`、`b`、`mainRank`、`cardCount` 等。
@@ -374,6 +390,8 @@ UI v3 新增/依赖：
 目标：1366×768 起整页不滚动；上侧玩家信息、下侧自己手牌保持；两翼加宽、中央收窄。
 
 - **顶部**：`#opponents`，按座次显示其他玩家，横排等宽。
+- **创建/加入页**：模式下拉含 `six3balance`；另有「测试模式」复选框，勾选后固定 6/3/2、模式下拉禁用、提示测试模式规则；测试模式创建后不可退出。
+- **测试模式配置面板**：位于中央状态区下方，仅 `waiting/ended` 显示；主机可改 4 项（农民手牌 23~26、地主胜场 1/2、农民胜场 自动/2/3、地主牌 可见/隐藏），非主机只读；实时显示地主手牌/独龙手牌换算。对局中隐藏。
 - **布局**：`grid-template-columns: minmax(230px,18%) minmax(0,1fr) minmax(320px,24%)`；左/右栏在宽屏按比例继续变宽，中央不再占满。
 - **左侧**：`#cardCounter`，从上到下 `大王 → 小王 → 2 → A → … → 4 → 3`；每行“牌面 + 方块 + 已出/剩余”。
   - 普通牌总数 `4 × deckCount`（3 副=12），王总数 `deckCount`（3 副=3）。
@@ -398,6 +416,7 @@ UI v3 新增/依赖：
 - **规则弹窗**：四栏（当前配置、发牌/首次出牌、出牌/压牌、胜利）；右键点弹窗外或右上角关闭。
 - **历史对局弹窗**：按局分页，一页一局、内部滚动；右下角“导出本轮对局”。
 - **轮到自己**：全屏大字“轮到你出牌”，2 秒后自动消失；开启 AI 托管时跳过该提示，直接显示 3 秒预览。
+- **手牌头部按钮**：`AI托管：开/关` 旁新增 `保持托管：开/关`；保持托管在本局结束后仍显示，可取消；主机开启后结束阶段显示“N 秒后自动开始下一局”。
 - **高亮**：顶部当前玩家 seat 框、中央计分板当前行、轮到自己时手牌区边框高亮；自己计分行整体加粗。
 - **一屏约束**：`html/body/#app` 高度 100vh、`overflow:hidden`；手牌单行重叠排列，37 张也能放下；手牌头部固定高度，AI 托管条出现/消失不改变手牌区上边界；窄于约 1000px 才回退为页面滚动。
 
@@ -411,7 +430,9 @@ UI v3 新增/依赖：
   - `toggleAutoPlay {enabled}`；允许阶段 `landlordCardSelection` / `firstPlayerSelection` / `playing`。
   - 开启后轮到本人时，服务端先给出 3 秒预览：地主选组显示组号/牌面，首家显示人选，出牌显示牌/牌型。
   - 3 秒后自动 `claimGroup` / `selectFirstPlayer` / `play` / `pass`；玩家可取消或手动操作退出。
-  - 每局 `makeRound` 清空托管状态；AI 复用 `ai/agent.js` 的角色/手牌/公开记牌信息。
+  - 每局 `makeRound` 清空普通托管；**保持托管**（`keepAutoPlaySeats`）跨局保留并在新一局重新挂回。
+  - 主机勾选保持托管时，本局结束 5 秒后自动 `makeRound` 开下一局；取消保持托管、主机退出或人数不齐会取消自动开局。
+  - 托管复用 `ai/agent.js` 的角色/手牌/公开记牌信息；测试模式隐藏地主牌时 AI 也随机选组。
 - **主机退出**：`handleLeave` 检测 `room.hostId`，向其它人类广播 `hostLeft` 并关闭全部 SSE、删除房间；前端收到后回到创建/加入页面。
 
 ---
@@ -487,6 +508,9 @@ npm test
 - `combo-engine.test.js`：`ALL TESTS PASSED`
 - `bomb-cross.test.js`：`ALL CROSS-RULE TESTS PASSED`
 - `ai.test.js`：`ALL AI TESTS PASSED`
+- `policy-regression.test.js`：`ALL POLICY REGRESSION TESTS PASSED`
+- `pimc.test.js`：`ALL PIMC TESTS PASSED`
+- `mode-config.test.js`：`ALL MODE TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 
@@ -515,7 +539,10 @@ $env:PORT='3999'; node server.js
 12. **声明 UI 依赖 `preview` + `declaredKey`**：不要绕过声明直接出同点多解释牌。
 13. **`playedCards` 只在房间内存中**：没有持久化；AI 依赖它做公开信息。
 14. **4 星炸在 3 副牌中极常见**：炸弹倍率/平衡需谨慎。
-15. **`git push` 卡住不动**（无输出、不报错）：本机系统级 `credential.helper=helper-selector` 在等交互窗口。用 `git -c credential.helper= -c credential.helper="E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe" push ...` 绕开，详见 `docs/GIT-协作指南.md` 第 12 节。
+15. **测试模式创建后不可退出**：`six3test` 是独立房间模式，没有关闭入口；主机退出会关闭房间。隐藏地主牌时 AI 也随机选组，不要用后台数据判断 UI。
+16. **测试模式每局参数在 `makeRound` 时快照**：对局中改不了；改变只在下一局生效。`roundSettings` 是当前局实际值，`testConfig` 是下一局值。
+17. **保持托管只有主机能触发自动下一局**：非主机勾选只保留自己的托管；主机取消/退出/人数不齐会取消 5 秒自动开局。
+18. **`git push` 卡住不动**（无输出、不报错）：本机系统级 `credential.helper=helper-selector` 在等交互窗口。用 `git -c credential.helper= -c credential.helper="E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe" push ...` 绕开，详见 `docs/GIT-协作指南.md` 第 12 节。
 
 ---
 
@@ -541,7 +568,7 @@ $env:PORT='3999'; node server.js
 - **2AI 地主选牌**：独立偏好分配，每个 AI 只用自己的手牌评估两组，不共享私有手牌；按预计手数归一化，偏好不同各拿，相同则高分者拿，同分按先出牌地主；仅支持当前 2 个地主/2 组牌。
 - **1 真人+1AI** 真人优先时，AI 会一直等待真人选完；真人挂机不会超时接管。
 - **调试者模式**只在加入房间时设置；中途切换需重新加入/刷新。
-- **AI 托管**每局开始会清空；单次预览 3 秒；托管复用最终 AI（含记牌器特征/价值模型）。
+- **AI 托管**每局开始会清空普通托管；**保持托管**跨局保留，主机开启时结束 5 秒后自动开下一局；单次预览 3 秒；托管复用最终 AI（含记牌器特征/价值模型）。
 - 调试面板展开占中央右半区，左侧内容变窄；折叠后恢复。
 - 主机退出会删除房间，其他人类收到 `hostLeft` 并回到创建/加入页面。
 - `roundArchives` 为房间内已结束对局快照，供历史对局弹窗逐页展示/导出。
