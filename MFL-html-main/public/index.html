@@ -9,11 +9,15 @@
 <body>
   <div id="app">
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-title">斗地主</div>
-        <div class="brand-sub" id="statusText">等待加入房间</div>
+      <div class="top-left">
+        <div class="brand">
+          <div class="brand-title">斗地主</div>
+          <div class="brand-sub" id="statusText">等待加入房间</div>
+        </div>
+        <button class="ghost-btn hidden" id="roomAdminBtn" type="button">房间管理</button>
       </div>
       <div class="top-meta">
+        <button class="ghost-btn hidden" id="scoreboardBtn" type="button">计分榜</button>
         <button class="ghost-btn hidden" id="historyBtn" type="button">历史对局</button>
         <button class="ghost-btn hidden" id="rulesBtn" type="button">规则</button>
         <div class="meta-pill" id="roomBadge">未加入</div>
@@ -105,7 +109,7 @@
             </div>
 
             <div class="score-line">
-              <span>底分 <b id="baseScoreLabel">-</b></span>
+              <span>本局总分 <b id="baseScoreLabel">-</b></span>
               <span class="status-sep">|</span>
               <span>倍率 <b id="multiplierLabel">-</b></span>
               <span class="status-sep">|</span>
@@ -152,6 +156,7 @@
               <div class="section-title">我的手牌</div>
               <button class="small-btn hidden" id="autoPlayToggle" type="button">AI托管：关</button>
               <button class="small-btn hidden" id="keepAutoPlayToggle" type="button">保持托管：关</button>
+              <button class="small-btn hidden" id="seatSwitchBtn" type="button">换座</button>
             </div>
             <div class="subtle" id="handHint">未选择牌</div>
             <div class="chat-bubble mine hidden" id="myChatBubble"></div>
@@ -225,8 +230,34 @@
         </div>
       </div>
     </div>
+
+    <div class="modal-layer hidden" id="scoreboardModal" role="presentation">
+      <div class="modal-dialog scoreboard-dialog" role="dialog" aria-modal="true" aria-labelledby="scoreboardTitle">
+        <button class="modal-close" id="scoreboardClose" type="button" aria-label="关闭计分榜">×</button>
+        <div class="history-modal-head">
+          <h2 id="scoreboardTitle">计分榜</h2>
+          <span id="scoreboardSubtitle">-</span>
+        </div>
+        <div class="scoreboard-summary" id="scoreboardSummary"></div>
+        <div class="scoreboard-scroll" id="scoreboardScroll"></div>
+      </div>
+    </div>
+
+    <div class="modal-layer hidden" id="roomAdminModal" role="presentation">
+      <div class="modal-dialog room-admin-dialog" role="dialog" aria-modal="true" aria-labelledby="roomAdminTitle">
+        <button class="modal-close" id="roomAdminClose" type="button" aria-label="关闭房间管理">×</button>
+        <div class="history-modal-head">
+          <h2 id="roomAdminTitle">房间管理</h2>
+          <span id="roomAdminSubtitle">-</span>
+        </div>
+        <div class="room-admin-scroll" id="roomAdminScroll"></div>
+        <div class="room-admin-foot" id="roomAdminFoot"></div>
+      </div>
+    </div>
   </div>
   <script src="/app.js"></script>
   <script src="/rules-history.js"></script>
+  <script src="/scoreboard.js"></script>
+  <script src="/room-admin.js"></script>
 </body>
 </html>

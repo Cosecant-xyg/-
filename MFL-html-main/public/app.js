@@ -54,6 +54,9 @@ const statusText = $('statusText');
 const roomBadge = $('roomBadge');
 const rulesBtn = $('rulesBtn');
 const historyBtn = $('historyBtn');
+const scoreboardBtn = $('scoreboardBtn');
+const roomAdminBtn = $('roomAdminBtn');
+const seatSwitchBtn = $('seatSwitchBtn');
 const copyLinkBtn = $('copyLinkBtn');
 const leaveBtn = $('leaveBtn');
 const rulesModal = $('rulesModal');
@@ -313,6 +316,10 @@ function resetLocalRoom(message = '已退出房间') {
   state.historyPage = 0;
   rulesModal.classList.add('hidden');
   historyModal.classList.add('hidden');
+  const scoreboardModalNode = $('scoreboardModal');
+  if (scoreboardModalNode) scoreboardModalNode.classList.add('hidden');
+  const roomAdminModalNode = $('roomAdminModal');
+  if (roomAdminModalNode) roomAdminModalNode.classList.add('hidden');
   localStorage.removeItem('ddz_room');
   localStorage.removeItem('ddz_playerId');
   roomInput.value = '';
@@ -323,6 +330,9 @@ function resetLocalRoom(message = '已退出房间') {
   leaveBtn.classList.add('hidden');
   rulesBtn.classList.add('hidden');
   historyBtn.classList.add('hidden');
+  scoreboardBtn.classList.add('hidden');
+  roomAdminBtn.classList.add('hidden');
+  seatSwitchBtn.classList.add('hidden');
   setStatus('等待加入房间');
   setJoinTip(message);
   setActionTip('');
@@ -775,6 +785,7 @@ function renderScoreBoard(room) {
     .filter((player) => player && !player.empty)
     .slice()
     .sort((a, b) => a.seat - b.seat);
+  const showFormula = room.phase === 'ended' && Boolean(room.settlement);
   for (const player of players) {
     const item = document.createElement('div');
     item.className = `score-item${player.isYou ? ' you' : ''}${player.isLandlord ? ' landlord' : ''}${player.seat === activeSeat ? ' active-turn' : ''}`;
@@ -782,20 +793,48 @@ function renderScoreBoard(room) {
     const name = document.createElement('span');
     name.className = 'score-name';
     name.textContent = player.isYou ? `${player.name}（你）` : player.name;
-
-    const cards = document.createElement('span');
-    cards.className = 'score-cards';
-    if (player.cardCount <= 2) cards.classList.add('danger');
-    if (player.cardCount === 0) cards.classList.add('finished');
-    cards.textContent = `${player.cardCount} 张`;
-
-    const value = document.createElement('span');
-    value.className = 'score-value';
-    value.textContent = `${formatScore(player.score)} 分`;
-
     item.appendChild(name);
-    item.appendChild(cards);
-    item.appendChild(value);
+
+    if (showFormula) {
+      const formula = document.createElement('span');
+      formula.className = 'score-formula';
+      if (typeof player.roundDelta === 'number') {
+        const start = document.createElement('span');
+        start.className = 'score-start';
+        start.textContent = formatScore(player.roundStartScore);
+        const delta = document.createElement('span');
+        const deltaClass = player.roundDelta > 0 ? 'positive' : (player.roundDelta < 0 ? 'negative' : 'zero');
+        delta.className = `score-delta ${deltaClass}`;
+        delta.textContent = formatDelta(player.roundDelta);
+        const eq = document.createElement('span');
+        eq.className = 'score-op';
+        eq.textContent = ' = ';
+        const end = document.createElement('span');
+        const endClass = player.score > 0 ? 'positive' : (player.score < 0 ? 'negative' : 'zero');
+        end.className = `score-end ${endClass}`;
+        end.textContent = formatScore(player.score);
+        formula.append(start, delta, eq, end);
+      } else {
+        const value = document.createElement('span');
+        value.className = 'score-end zero';
+        value.textContent = `${formatScore(player.score)}（未参与本局）`;
+        formula.appendChild(value);
+      }
+      item.appendChild(formula);
+    } else {
+      const cards = document.createElement('span');
+      cards.className = 'score-cards';
+      if (player.cardCount <= 2) cards.classList.add('danger');
+      if (player.cardCount === 0) cards.classList.add('finished');
+      cards.textContent = `${player.cardCount} 张`;
+
+      const value = document.createElement('span');
+      value.className = 'score-value';
+      value.textContent = `${formatScore(player.score)} 分`;
+
+      item.appendChild(cards);
+      item.appendChild(value);
+    }
     scoreBoard.appendChild(item);
   }
 }
@@ -1025,8 +1064,14 @@ function saveHistory() {
   }
   lines.push('');
   if (room.settlement) {
-    lines.push(`结算：底分 ${room.settlement.baseScore}，倍率 x${room.settlement.multiplier}，`
+    lines.push(`结算：本局总分 ${formatScore(room.settlement.poolScore ?? room.settlement.unitScore ?? 0)}，`
+      + `倍率 x${formatScore(room.settlement.multiplier)}，`
       + `${room.settlement.landlordWon ? '地主阵营获胜' : '农民阵营获胜'}`);
+    for (const player of room.players || []) {
+      if (!player || player.empty || typeof player.roundDelta !== 'number') continue;
+      lines.push(`${player.name}：${formatScore(player.roundStartScore)} ${formatDelta(player.roundDelta)}`
+        + ` = ${formatScore(player.score)}（打出 ${player.cardsPlayed || 0} 张，出完奖励 ${formatScore(player.finishBonus || 0)}）`);
+    }
   }
   if (room.remainingHands && room.remainingHands.length) {
     lines.push('', '终局剩余手牌：');
@@ -1636,6 +1681,11 @@ function render() {
     roomBadge.textContent = '未加入';
     copyLinkBtn.disabled = true;
     leaveBtn.classList.add('hidden');
+    rulesBtn.classList.add('hidden');
+    historyBtn.classList.add('hidden');
+    scoreboardBtn.classList.add('hidden');
+    roomAdminBtn.classList.add('hidden');
+    seatSwitchBtn.classList.add('hidden');
     myChatBubble.classList.add('hidden');
     chatInput.disabled = true;
     clearChatTimer();
@@ -1654,6 +1704,9 @@ function render() {
   leaveBtn.classList.remove('hidden');
   rulesBtn.classList.remove('hidden');
   historyBtn.classList.remove('hidden');
+  scoreboardBtn.classList.remove('hidden');
+  roomAdminBtn.classList.toggle('hidden', !room.canManageRoom);
+  seatSwitchBtn.classList.toggle('hidden', !room.canSwitchSeat);
   chatInput.disabled = false;
   modeInput.disabled = true;
 
@@ -1700,18 +1753,18 @@ function render() {
 
   const baseScore = room.baseScore ?? 10;
   const multiplier = room.multiplier ?? 1;
-  const unitScore = baseScore * multiplier;
-  baseScoreLabel.textContent = `${baseScore}`;
+  const roundScore = room.roundScore ?? baseScore * multiplier;
+  baseScoreLabel.textContent = formatScore(roundScore);
   multiplierLabel.textContent = room.bombCount > 0
-    ? `x${multiplier}（炸弹 ${room.bombCount}）`
-    : `x${multiplier}`;
+    ? `x${formatScore(multiplier)}（炸弹 ${room.bombCount}）`
+    : `x${formatScore(multiplier)}`;
   if (room.settlement) {
-    const delta = room.settlement.deltas?.[room.viewerSeat];
+    const delta = me?.roundDelta;
     settlementLabel.textContent = typeof delta === 'number'
-      ? formatDelta(delta)
-      : (room.settlement.landlordWon ? '地主赢' : '农民赢');
+      ? `本局总分 ${formatScore(room.settlement.poolScore ?? roundScore)}（你 ${formatDelta(delta)}）`
+      : `本局总分 ${formatScore(room.settlement.poolScore ?? roundScore)}`;
   } else {
-    settlementLabel.textContent = `单份 ${unitScore}`;
+    settlementLabel.textContent = `实时累计 ${formatScore(roundScore)}`;
   }
 
   renderOpponents(room);
@@ -1726,6 +1779,8 @@ function render() {
   renderAutoPlay(room);
   renderHand(room.yourHand || [], animateDeal);
   renderActions(room);
+  if (typeof renderRoomAdmin === 'function') renderRoomAdmin(room);
+  if (typeof renderScoreboardModal === 'function') renderScoreboardModal(room);
   handArea.classList.toggle('your-turn', room.phase === 'playing' && room.turnSeat === room.viewerSeat);
   maybeShowTurnPrompt(room);
   scheduleChatExpiry();
@@ -1853,6 +1908,17 @@ function openStream() {
     resetLocalRoom(message);
   });
 
+  source.addEventListener('kicked', (event) => {
+    let message = '你已被主机移出房间';
+    try {
+      const data = JSON.parse(event.data || '{}');
+      if (data.message) message = data.message;
+    } catch (error) {
+      // 使用默认提示
+    }
+    resetLocalRoom(message);
+  });
+
   source.addEventListener('escapeClose', closeBrowserPage);
 
   source.onerror = () => {
@@ -1946,6 +2012,8 @@ document.addEventListener('keydown', (event) => {
     closeHistoryModal();
     return;
   }
+  if ($('scoreboardModal') && !$('scoreboardModal').classList.contains('hidden')) return;
+  if ($('roomAdminModal') && !$('roomAdminModal').classList.contains('hidden')) return;
   event.preventDefault();
   requestRoomEscapeClose();
 }, true);
