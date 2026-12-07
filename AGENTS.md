@@ -503,6 +503,7 @@ $env:PORT='3999'; node server.js
 12. **声明 UI 依赖 `preview` + `declaredKey`**：不要绕过声明直接出同点多解释牌。
 13. **`playedCards` 只在房间内存中**：没有持久化；AI 依赖它做公开信息。
 14. **4 星炸在 3 副牌中极常见**：炸弹倍率/平衡需谨慎。
+15. **`git push` 卡住不动**（无输出、不报错）：本机系统级 `credential.helper=helper-selector` 在等交互窗口。用 `git -c credential.helper= -c credential.helper="E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe" push ...` 绕开，详见 `docs/GIT-协作指南.md` 第 12 节。
 
 ---
 
