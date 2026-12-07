@@ -59,7 +59,8 @@ showLandlordCards: true   # E1；E2 改为 false
 | `run-target-range.js` | 目标区间 E1/E2/E3 复核（若运行会写 `target-range-results.json`） |
 | `scan-target-range.js` | 更宽的 50~60 目标扫描 |
 | `build-table.py` | 生成 `config-table.xlsx` / csv / json |
-| `target-range-results.json` | 目标区间结果（如脚本运行后生成） |
+
+> 结果 JSON 都是脚本运行后生成的，不纳入仓库。
 
 ## 5. Git 同步建议
 

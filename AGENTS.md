@@ -1,7 +1,9 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
+ task/gameplay-ui-host-rules
 **最近更新**：2026-12-07 15:20（Asia/Shanghai）  
+ main
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -16,7 +18,7 @@
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
 - 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主选牌阶段起可开关，地主选组/首家/出牌均可自动，3 秒预览，可取消）；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
-- 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；`(1)` 重复副本仍在本地磁盘但已被 `.gitignore` 忽略，不再需要手工同步。
+- 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；重复副本已清理，文档集中在 `docs/`；`balance-2026-12-07/` 只保留报告、脚本与配置。
 - 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
 
 ---
@@ -92,8 +94,8 @@ git push
 
 - Git 便携版：`E:\Tools\PortableGit`（已加入用户 PATH）；提交身份 `Wessex <wzqin@stu.pku.edu.cn>`。
 - 远程：GitHub，远程名 `origin`，主分支 `main`；SSH 密钥 `C:\Users\阿法\.ssh\id_ed25519`。
-- 完整流程、同步场景、冲突处理、救命命令见 `GIT-协作指南.md`。
-- `(1)` 副本已被 `.gitignore` 忽略，**只改主文件**，不需要再手工同步副本。
+- 完整流程、同步场景、冲突处理、救命命令见 `docs/GIT-协作指南.md`。
+- 重复副本已清理；`.gitignore` 仍忽略 `* (1).*`，以后出现也不会进版本库。**只改主文件**。
 
 ---
 
@@ -104,15 +106,14 @@ git push
 | 路径 | 用途 | 备注 |
 |---|---|---|
 | `AGENTS.md` | 本文件：项目总览、文件地图、协议、训练与维护规则 | **每次改动同步更新** |
-| `MFL多人斗地主-配置表.xlsx` | 用户编写的配置表：人数、副数、地主数、农民手牌、地主牌、胜利人数等 | 规则数据的源头；不要随意改 |
-| `规则基线-已确认.md` | **v3 权威规则基线**：玩法、胜利、炸弹、AI 相关结论 | 规则冲突时以此为准 |
-| `规则确认清单.md` | 历史选项记录（P0 清单） | 仅作历史参考，已被基线取代 |
-| `概率模拟-标准局面.md` | 标准局面星炸/王炸概率表、1 王≈2 星规则说明 | 概率与平衡参考 |
-| `AI训练-标准局面.md` | AI 第一版记录 | 历史版本，已被 v2 取代 |
-| `AI训练-标准局面-v2.md` | AI v2 报告：联赛、终局、价值模型、农民协作、指标 | 历史版本 |
-| `AI训练-标准局面-v3.md` | **当前 AI v3 报告**：记牌器特征、角色模型、10000 局纯 AI 胜率 | AI 状态以此为准 |
 | `README.md` | 仓库首页：项目简介、启动/测试、目录结构、文档索引 | 面向同学与GitHub访客 |
-| `GIT-协作指南.md` | git 新手手册：日常循环、同步场景、冲突处理、救命命令 | **协作流程以此为准** |
+| `NOTICE.md` | 开源声明与致谢：注明基于 summer581/ddz-html 框架二次开发 | 原项目无 LICENSE，版权归原作者 |
+| `MFL多人斗地主-配置表.xlsx` | 用户编写的配置表：人数、副数、地主数、农民手牌、地主牌、胜利人数等 | 规则数据的源头；不要随意改 |
+| `docs/规则基线-已确认.md` | **v3 权威规则基线**：玩法、胜利、炸弹、AI 相关结论 | 规则冲突时以此为准 |
+| `docs/概率模拟-标准局面.md` | 标准局面星炸/王炸概率表、1 王≈2 星规则说明 | 概率与平衡参考 |
+| `docs/AI训练-标准局面-v3.md` | **当前 AI v3 报告**：记牌器特征、角色模型、10000 局纯 AI 胜率 | AI 状态以此为准 |
+| `docs/GIT-协作指南.md` | git 新手手册：日常循环、同步场景、冲突处理、救命命令 | **协作流程以此为准** |
+| `balance-2026-12-07/` | 平衡性配置实验包：报告、脚本与配置 | 结果 JSON 为生成物，不入库 |
 | `.gitignore` | 忽略 `node_modules`、`*.log`、`(1)` 重复副本等 | 副本不进版本库 |
 | `.gitattributes` | 文本统一 `eol=lf`，图片/xlsx 视为二进制 | 避免跨平台换行差异 |
 
@@ -121,20 +122,11 @@ git push
 | 路径 | 用途 | 备注 |
 |---|---|---|
 | `MFL-html-main/server.js` | HTTP + SSE 服务端、牌型引擎、房间、机器人、动态胜利、结构化历史、调试/托管状态机 | **主服务端**；AI 通过 `createCombo` 等导出复用 |
-| `MFL-html-main/server (1).js` | `server.js` 的重复副本 | 已被 `.gitignore` 忽略；只改主文件 |
 | `MFL-html-main/public/index.html` | 页面结构：顶部玩家、左记牌板、中状态/出牌/计分、右地主牌/调试/历史、底部手牌 | UI v3 |
 | `MFL-html-main/public/app.js` | 前端逻辑：加入、出牌、声明、胜利、炸弹动画、记牌板、历史、保存、轮次提示、调试面板、AI 托管 | 主前端 |
 | `MFL-html-main/public/style.css` | 页面样式、声明面板、一屏布局、记牌板、历史滚动、调试面板、托管预览、轮次提示 | 主样式 |
-| `MFL-html-main/public/index (1).html` | `index.html` 重复副本 | 已被忽略 |
-| `MFL-html-main/public/app (1).js` | `app.js` 重复副本 | 已被忽略 |
-| `MFL-html-main/public/style (1).css` | `style.css` 重复副本 | 已被忽略 |
 | `MFL-html-main/start.ps1` | Windows 启动脚本（默认 3000） | 会检查 Node/端口/打印局域网地址 |
-| `MFL-html-main/start (1).ps1` | 启动脚本重复副本 | 已被忽略 |
 | `MFL-html-main/package.json` | 依赖/脚本（start/test/probability/AI） | 无第三方依赖 |
-| `MFL-html-main/package (1).json` | `package.json` 重复副本 | 已被忽略 |
-| `MFL-html-main/README.md` | 原项目 README（含启动/截图/ESC 摸鱼说明） | 旧文档，可能与现状有出入 |
-| `MFL-html-main/README (1).md` | README 重复副本 | 已被忽略 |
-| `MFL-html-main/README.assets/` | README 截图 | 图片的 `(1)` 副本已被忽略 |
 | `MFL-html-main/.gitignore` | 原项目忽略规则 | 没有 `.git` |
 
 ### 2.3 `MFL-html-main/config/`
@@ -160,7 +152,6 @@ git push
 | `ai/agent.js` | 服务端机器人适配器 | 读取 `weights.json` + `value-model.json`；`chooseBotAction` / `chooseBotGroup` |
 | `ai/weights.json` | 最终角色权重 | 地主/农民分开；含 `valueWeight`/`blockControl` |
 | `ai/value-model.json` | 地主/农民两个线性价值模型 | 27 特征；`models.landlord` / `models.farmer` |
-| `ai/weights (1).json` 等 | **不存在**：AI 新文件没有 `(1)` 副本 | — |
 
 ### 2.5 `MFL-html-main/test/`
 
@@ -227,7 +218,7 @@ git push
 
 ## 4. 规则实现速查
 
-**权威规则**：`规则基线-已确认.md`（v3）。下面只是索引。
+**权威规则**：`docs/规则基线-已确认.md`（v3）。下面只是索引。
 
 ### 4.1 牌型
 
@@ -474,7 +465,7 @@ $env:PORT='3999'; node server.js
 2. **中文输出乱码**：PowerShell 先设 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()`。
 3. **没有第三方依赖**：`package.json` 无 dependencies；不要随意 `npm install` 引入大依赖。
 4. **Node 版本 ≥18**：`start.ps1` 会检查。
-5. **重复副本**：`server (1).js`、`public/* (1)` 等与主文件一致，已被 `.gitignore` 忽略，**不进仓库、不需要再手工同步**；只改主文件，以后可删。
+5. **重复副本**：仓库内已无 `(1)` 副本；`.gitignore` 仍忽略该模式，**只改主文件**。
 6. **已用 git**：改动前先 `git pull`；`main` 要保持 `npm test` 通过；误删文件用 `git restore` 找回。
 7. **未知 mode 静默回退 classic3**：7~12 人未实现；请求 7 人模式会变成 3 人。
 8. **6 人合并地主的农民阈值是 3**：动态规则；不是配置表的 2。
@@ -516,7 +507,7 @@ $env:PORT='3999'; node server.js
 
 ### 9.3 工程
 
-- git 已建立（`main` + GitHub 远程）；`(1)` 副本被忽略，只是本地冗余。
+- git 已建立（`main` + GitHub 远程）；重复副本和对局记录已清理，文档收在 `docs/`。
 - 没有 CI；测试靠 `npm test`。
 - Excel 是二进制，修改需 openpyxl（不要手改 XML）。
 - 新增 UI/托管/调试字段后更新 AGENTS.md；服务端改动后重启才加载新逻辑。
@@ -525,13 +516,13 @@ $env:PORT='3999'; node server.js
 
 ## 10. 维护协议（每次改动必做）
 
-1. **改文件前先读本文件 + `规则基线-已确认.md`**，确认规则与现状。
-2. **改规则**：更新 `规则基线-已确认.md`，必要时更新 `概率模拟-标准局面.md`、`AI训练-标准局面-v2.md`。
+1. **改文件前先读本文件 + `docs/规则基线-已确认.md`**，确认规则与现状。
+2. **改规则**：更新 `docs/规则基线-已确认.md`，必要时更新 `docs/概率模拟-标准局面.md`、`docs/AI训练-标准局面-v3.md`。
 3. **改服务端/协议**：更新本文件第 4/5 节。
 4. **改前端**：更新本文件第 5.5 节。
-5. **改 AI**：更新 `AI训练-标准局面-v2.md` 的指标/权重说明；同步 `ai/weights.json` / `value-model.json`（无副本）。
+5. **改 AI**：更新 `docs/AI训练-标准局面-v3.md` 的指标/权重说明；同步 `ai/weights.json` / `value-model.json`（无副本）。
 6. **增删文件**：更新本文件第 2 节文件地图。
-7. **每次收尾**：运行 `npm test`；如有服务端改动，跑一局 6 人标准局；通过后 `git add -A && git commit -m "说明"` 并 `git push`（见 `GIT-协作指南.md`）。
+7. **每次收尾**：运行 `npm test`；如有服务端改动，跑一局 6 人标准局；通过后 `git add -A && git commit -m "说明"` 并 `git push`（见 `docs/GIT-协作指南.md`）。
 8. **更新本文件顶部“最近更新”时间**。
 
 ---
@@ -539,12 +530,12 @@ $env:PORT='3999'; node server.js
 ## 11. 推荐阅读顺序（新 agent）
 
 1. 本文件 `AGENTS.md`
-2. `规则基线-已确认.md`（v3）
+2. `docs/规则基线-已确认.md`（v3）
 3. `MFL多人斗地主-配置表.xlsx`（只看结构；K/L 忽略）
 4. `MFL-html-main/server.js`（先看 `GAME_MODES`、`listCombos`、`canBeat`、`finishPlayer`、`handleAction`）
 5. `MFL-html-main/public/app.js`（声明面板、胜利进度、记牌板、历史、保存、轮次提示）
-6. `概率模拟-标准局面.md`（平衡背景）
-7. `AI训练-标准局面-v3.md` + `ai/`（AI 现状）
+6. `docs/概率模拟-标准局面.md`（平衡背景）
+7. `docs/AI训练-标准局面-v3.md` + `ai/`（AI 现状）
 8. `test/*.js`（验收口径）
 
 ---

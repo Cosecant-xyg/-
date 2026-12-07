@@ -24,11 +24,11 @@
 | `config-table.xlsx` | 方案对比 + 参数说明 + 模拟方法（Excel） |
 | `config-table.csv` | 同上，纯文本版 |
 | `configs.json` | 推荐/备选配置，供其它 agent 读取 |
-| `final-results.json` | 表格中的模拟数据 |
-| `final-results-3000.json` | `run-final.js` 的 3000 局复现结果（已生成） |
 | `sim-config.js` | 自定义配置模拟器，复用主项目牌型引擎和 AI |
 | `run-final.js` | 复现 3000 局 × 现状/A/B |
 | `build-table.py` | 重建 Excel/CSV/JSON |
+
+> 模拟结果 JSON 属于生成物，不纳入仓库；运行对应脚本即可重新生成。
 
 ## 运行
 
