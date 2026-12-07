@@ -61,6 +61,21 @@ const GAME_MODES = {
     landlordGroupSize: 3,
     markerFlow: true,
   },
+  six3balance: {
+    id: 'six3balance',
+    name: '6人·3副·2地主（平衡性调整）',
+    playerCount: 6,
+    deckCount: 3,
+    landlordSlots: 2,
+    // 平衡性调整：农民由 25 张增加到 26 张，每组地主牌相应从 6 张减到 3 张。
+    farmerHandCount: 26,
+    landlordGroupSize: 3,
+    markerFlow: true,
+    // 平衡性调整：两名地主必须把各自名额全部出完（不是默认的 ceil(总名额/2)=1）。
+    // 农民仍按动态规则 ceil(实际农民数/2)：普通双地主 2 人、独龙 3 人。
+    landlordWinNeed: 2,
+    balance: true,
+  },
 };
 
 function getModeConfig(modeId) {
@@ -1326,18 +1341,31 @@ function resolveBidding(room) {
   logRoundSetup(room);
 }
 
+function victoryNeeds(mode, totalMarkers, farmerCount) {
+  return {
+    // 个别模式（如平衡性调整）会显式指定地主胜利所需名额，覆盖默认的“过半”规则。
+    landlordWinNeed: mode.landlordWinNeed || Math.ceil(totalMarkers / 2),
+    farmerWinNeed: Math.ceil(farmerCount / 2),
+  };
+}
+
 function setupVictoryConditions(room) {
   let totalMarkers = 0;
   for (const seat of room.landlordSeats) {
     totalMarkers += room.landlordEntitlements[seat] || 0;
   }
   const farmerCount = room.seats.length - room.landlordSeats.length;
+  const mode = modeOf(room);
+  const needs = victoryNeeds(mode, totalMarkers, farmerCount);
   room.landlordMarkerTotal = totalMarkers;
-  room.landlordWinNeed = Math.ceil(totalMarkers / 2);
-  room.farmerWinNeed = Math.ceil(farmerCount / 2);
+  room.landlordWinNeed = needs.landlordWinNeed;
+  room.farmerWinNeed = needs.farmerWinNeed;
   room.landlordFinishedMarkers = 0;
   room.farmerFinishedCount = 0;
-  pushHistory(room, `胜利条件：地主需 ${room.landlordWinNeed} 个名额，农民需 ${room.farmerWinNeed} 人出完`);
+  pushHistory(
+    room,
+    `胜利条件：地主需 ${room.landlordWinNeed} 个名额${mode.balance ? '（全部出完）' : ''}，农民需 ${room.farmerWinNeed} 人出完`,
+  );
 }
 
 function finishPlayer(room, seat) {
@@ -1356,16 +1384,19 @@ function finishPlayer(room, seat) {
   });
 
   // 胜利阈值应在④/⑤之间算好；这里只做兜底，不重置已累计的进度。
-  if (!room.landlordWinNeed) {
+  if (!room.landlordWinNeed || !room.farmerWinNeed) {
     let totalMarkers = 0;
     for (const landlordSeat of room.landlordSeats) {
       totalMarkers += room.landlordEntitlements[landlordSeat] || 0;
     }
+    const needs = victoryNeeds(
+      modeOf(room),
+      totalMarkers,
+      room.seats.length - room.landlordSeats.length,
+    );
     room.landlordMarkerTotal = totalMarkers;
-    room.landlordWinNeed = Math.ceil(totalMarkers / 2);
-  }
-  if (!room.farmerWinNeed) {
-    room.farmerWinNeed = Math.ceil((room.seats.length - room.landlordSeats.length) / 2);
+    if (!room.landlordWinNeed) room.landlordWinNeed = needs.landlordWinNeed;
+    if (!room.farmerWinNeed) room.farmerWinNeed = needs.farmerWinNeed;
   }
 
   let landlordWon = false;
@@ -1868,6 +1899,8 @@ function buildState(room, viewerId) {
       landlordSlots: mode.landlordSlots,
       farmerHandCount: mode.farmerHandCount,
       landlordGroupSize: mode.landlordGroupSize,
+      landlordWinNeed: mode.landlordWinNeed || null,
+      balance: Boolean(mode.balance),
       markerFlow: mode.markerFlow,
     },
     phase: room.phase,
@@ -2655,6 +2688,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  GAME_MODES,
+  getModeConfig,
+  victoryNeeds,
   analyzeCombo,
   listCombos,
   canBeat,

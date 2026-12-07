@@ -45,6 +45,10 @@ const MODES = {
   classic3: { id: 'classic3', playerCount: 3, deckCount: 1, landlordSlots: 1, farmerHandCount: 17, landlordGroupSize: 3 },
   five2: { id: 'five2', playerCount: 5, deckCount: 2, landlordSlots: 2, farmerHandCount: 20, landlordGroupSize: 4 },
   six3: { id: 'six3', playerCount: 6, deckCount: 3, landlordSlots: 2, farmerHandCount: 25, landlordGroupSize: 6 },
+  six3balance: {
+    id: 'six3balance', playerCount: 6, deckCount: 3, landlordSlots: 2, farmerHandCount: 26,
+    landlordGroupSize: 3, landlordWinNeed: 2, balance: true,
+  },
   six2: { id: 'six2', playerCount: 6, deckCount: 2, landlordSlots: 2, farmerHandCount: 17, landlordGroupSize: 3 },
 };
 
@@ -97,8 +101,11 @@ function parseModeText(text) {
   const markers = Number((raw.match(/(\d+)\s*地主/) || [])[1]) || null;
   let mode = null;
   if (players && decks) {
+    // 平衡性调整模式与 six3 人数/副数完全相同，靠导出“模式”行里的“（平衡性调整）”区分。
+    const wantsBalance = /平衡/.test(raw);
     mode = Object.values(MODES).find((item) => item.playerCount === players && item.deckCount === decks
-      && (markers === null || item.landlordSlots === markers)) || null;
+      && (markers === null || item.landlordSlots === markers)
+      && Boolean(item.balance) === wantsBalance) || null;
   }
   return { text: raw, players, decks, markers, mode };
 }
@@ -573,7 +580,9 @@ function reconstruct(parsed) {
   const landlordSeats = seats.filter((s) => (s.entitlement || 0) > 0 || s.role === '地主');
   const markerTotal = seats.reduce((sum, s) => sum + (s.entitlement || 0), 0);
   const farmerSeatCount = seats.length - landlordSeats.length;
-  const landlordWinNeed = markerTotal ? Math.ceil(markerTotal / 2) : null;
+  const landlordWinNeed = markerTotal
+    ? ((mode && mode.landlordWinNeed) || Math.ceil(markerTotal / 2))
+    : null;
   const farmerWinNeed = seats.length ? Math.ceil(farmerSeatCount / 2) : null;
   const landlordFinishedMarkers = finishOrder
     .filter((f) => landlordSeats.some((s) => s.seat === f.seat))
@@ -708,7 +717,7 @@ function formatReport(result) {
   if (parsed.settlement) out.push(`结算：${parsed.settlement}`);
   const r = result.result;
   if (r.landlordWinNeed !== null && r.farmerWinNeed !== null) {
-    out.push(`胜利条件（代码动态规则）：地主需 ${r.landlordWinNeed} 个名额出完；农民需 ${r.farmerSeatCount} 人中 ${r.farmerWinNeed} 人出完`);
+    out.push(`胜利条件（${result.mode && result.mode.landlordWinNeed ? '模式指定' : '代码动态规则'}）：地主需 ${r.landlordWinNeed} 个名额出完；农民需 ${r.farmerSeatCount} 人中 ${r.farmerWinNeed} 人出完`);
     out.push(`实际：地主出完 ${r.landlordFinishedMarkers} 个名额；农民出完 ${r.farmerFinishedCount} 人`);
   } else {
     out.push('胜利条件：旧格式缺少开局身份与地主名额，无法计算');

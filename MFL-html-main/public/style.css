@@ -238,6 +238,12 @@ button:disabled {
   outline: none;
 }
 
+.mode-hint {
+  color: var(--accent-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .join-actions {
   display: flex;
   gap: 10px;

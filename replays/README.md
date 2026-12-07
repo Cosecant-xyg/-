@@ -71,4 +71,4 @@ node replay.js --help
 - 需要 **Node.js ≥ 18**；不依赖任何第三方包。
 - 脚本**只读** txt，不会修改或删除记录。
 - 对局记录属于个人数据，`.gitignore` 里已忽略 `replays/*.txt`；如果想让记录也进仓库，删掉那条忽略规则即可。
-- 新增人数/副数模式时，要同步 `replay.js` 顶部的 `MODES` 表（与 `MFL-html-main/server.js` 的 `GAME_MODES` 手工保持一致）。
+- 新增人数/副数模式时，要同步 `replay.js` 顶部的 `MODES` 表（与 `MFL-html-main/server.js` 的 `GAME_MODES` 手工保持一致）。`six3balance` 与 `six3` 人数/副数相同，靠导出“模式”行里的“（平衡性调整）”区分，并按模式覆盖地主胜利阈值（2 个名额）。

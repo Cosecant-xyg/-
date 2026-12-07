@@ -11,7 +11,8 @@ function renderRules() {
   const farmerHand = mode?.farmerHandCount || '-';
   const groupSize = mode?.landlordGroupSize || '-';
   const totalCards = deckCount !== '-' ? deckCount * 54 : '-';
-  rulesConfig.innerHTML = ruleList([
+  const balance = Boolean(mode?.balance);
+  const configLines = [
     `人数：<b>${playerCount}</b> 人`,
     `牌副数：<b>${deckCount}</b> 副（${totalCards} 张）`,
     `地主标记：<b>${landlordSlots}</b> 个`,
@@ -19,7 +20,11 @@ function renderRules() {
     `每组地主牌：<b>${groupSize}</b> 张`,
     `地主手牌 = 农民手牌 + 拿到的地主牌`,
     `当前模式：${escapeHtml(mode?.name || '等待加入房间')}`,
-  ]);
+  ];
+  if (balance) {
+    configLines.push('平衡性调整：农民 26 张；地主须 2 个名额全部出完；农民 2 人（独龙局 3 人）出完；地主牌选组前可见。');
+  }
+  rulesConfig.innerHTML = ruleList(configLines);
   const markerFlow = mode?.markerFlow;
   rulesDeal.innerHTML = ruleList(markerFlow ? [
     '每名玩家先发相同数量的农民手牌。',
@@ -41,7 +46,12 @@ function renderRules() {
     '同一手牌有多种解释时必须先声明牌型；压不过的牌型不能出。',
     '其余玩家都不要时，上一手出牌者重新领出。',
   ]);
-  rulesVictory.innerHTML = ruleList([
+  rulesVictory.innerHTML = ruleList(balance ? [
+    '地主：2 个地主名额全部出完。普通双地主局两名地主都需出完；独龙局本人出完即满足。',
+    '农民：局内实际农民数的一半（向上取整）。普通双地主局 4 名农民需 2 人出完；独龙局 5 名农民需 3 人出完。',
+    '先达到本阵营胜利条件的一方获胜。',
+    '底分 10；炸弹/王炸使倍率翻倍；按实际地主/农民人数分摊分数。',
+  ] : [
     '地主：已出完地主的名额和 ≥ 总名额的一半（向上取整）。',
     '农民：已出完的农民人数 ≥ 局内实际农民数的一半（向上取整）。',
     '独龙局：一名玩家拿两个名额，农民人数为 5；普通双地主局农民人数为 4。',

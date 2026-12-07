@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-07 18:48（Asia/Shanghai）  
+**最近更新**：2026-12-07 19:20（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -10,7 +10,7 @@
 ## 0. 当前状态速览
 
 - 游戏：6 人 / 3 副牌 / 2 个地主标记的多人斗地主，局域网 HTTP + SSE。
-- 已实现模式：`classic3`、`five2`、`six3`、`six2`；**7~12 人模式尚未实现**。
+- 已实现模式：`classic3`、`five2`、`six3`、`six2`、`six3balance`（6 人 · 3 副 · 2 地主 · 平衡性调整）；**7~12 人模式尚未实现**。
 - 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利。
 - AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型；v3.2 修复 D1-D6（终局封锁、拆炸接牌、炸弹估值、1 张全桌扫描、威胁阈值）；10000 局纯 AI 自博弈：地主 82.19%、农民 17.81%；配对对比 v3.1，地主/农民各 +0.40pp。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
@@ -61,6 +61,8 @@ npm test
 node test/combo-engine.test.js
 node test/bomb-cross.test.js
 node test/ai.test.js
+node test/policy-regression.test.js
+node test/mode-config.test.js
 ```
 
 ### 1.3 AI 训练/评估
@@ -167,6 +169,7 @@ git push
 | `test/bomb-cross.test.js` | 1 王≈2 星跨序列规则、王炸内部层级、无平局 |
 | `test/ai.test.js` | 标准局面发牌、手牌数、胜利阈值、合法出牌生成、10 局自博弈、手牌评估 |
 | `test/policy-regression.test.js` | 策略回归：终局 1 张封锁（G12-1/G20-1/P2-1）、不拆炸接小牌（G20-2）、弱炸优先（D3）、非紧迫不炸（D5-1） |
+| `test/mode-config.test.js` | 模式配置：各模式发牌总数守恒、`six3balance` 参数、平衡性阈值（地主 2 / 农民 2 或 3）、标准模式动态阈值不变 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -236,6 +239,9 @@ node replay.js --all --out report.txt     # 全部写进一个文件
 | `five2` | 5 | 2 | 2 | 20 | 4 |
 | `six3` | 6 | 3 | 2 | 25 | 6 |
 | `six2` | 6 | 2 | 2 | 17 | 3 |
+| `six3balance` | 6 | 3 | 2 | 26 | 3 |
+
+> `six3balance` 是“6 人 · 3 副牌 · 2 地主（平衡性调整）”：只把农民手牌 25→26、每组地主牌 6→3；地主胜利固定为 **2 个名额全部出完**（`landlordWinNeed=2`），农民仍按动态 `ceil(实际农民数/2)` → 普通双地主 2 人、独龙 3 人。地主牌在选组前可见（与标准模式一致）。详见 `docs/规则基线-已确认.md` 第 3.5 节。
 
 **7/8/9/10/11/12 人没有实现**；未知 mode 会静默回退 `classic3`。加模式时必须同时处理：不等地主牌组（7 人 3/3/2、11 人 5/4/4/4）、多标记指定流程、UI 选项、胜利动态值、测试。
 
@@ -292,6 +298,7 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 - 地主：已出完地主的名额和 ≥ `ceil(总名额/2)`；
 - 农民：已出完农民人数 ≥ `ceil(局内实际农民人数/2)`。
 - 6 人局一人拿 2 个名额时，农民阈值是 **3**，不是配置表的 2；这是动态规则的结果。
+- `six3balance` 覆盖地主阈值：`landlordWinNeed = 2`（两名地主必须都出完；独龙本人出完即满足），农民仍按实际人数动态取半。
 - 字段：`landlordMarkerTotal`、`landlordWinNeed`、`farmerWinNeed`、`landlordFinishedMarkers`、`farmerFinishedCount`。
 
 ---
@@ -373,6 +380,7 @@ UI v3 新增/依赖：
 目标：1366×768 起整页不滚动；上侧玩家信息、下侧自己手牌保持；两翼加宽、中央收窄。
 
 - **顶部**：`#opponents`，按座次显示其他玩家，横排等宽。
+- **创建/加入页**：游戏模式下拉含 5 个选项，最后一项为 `6 人 · 3 副牌 · 2 地主（平衡性调整）`；选中时下方显示绿色说明（农民 26 张、地主组 3 张、地主须 2 个名额全部出完、农民 2/3 人、地主牌可见）。
 - **布局**：`grid-template-columns: minmax(230px,18%) minmax(0,1fr) minmax(320px,24%)`；左/右栏在宽屏按比例继续变宽，中央不再占满。
 - **左侧**：`#cardCounter`，从上到下 `大王 → 小王 → 2 → A → … → 4 → 3`；每行“牌面 + 方块 + 已出/剩余”。
   - 普通牌总数 `4 × deckCount`（3 副=12），王总数 `deckCount`（3 副=3）。
@@ -483,6 +491,8 @@ npm test
 - `combo-engine.test.js`：`ALL TESTS PASSED`
 - `bomb-cross.test.js`：`ALL CROSS-RULE TESTS PASSED`
 - `ai.test.js`：`ALL AI TESTS PASSED`
+- `policy-regression.test.js`：`ALL POLICY REGRESSION TESTS PASSED`
+- `mode-config.test.js`：`ALL MODE TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 

@@ -42,6 +42,7 @@ const API_BASE = (() => {
 const roomInput = $('roomInput');
 const nameInput = $('nameInput');
 const modeInput = $('modeInput');
+const modeHint = $('modeHint');
 const debugInput = $('debugInput');
 const joinScreen = $('joinScreen');
 const gameShell = $('gameShell');
@@ -129,6 +130,11 @@ function loadSaved() {
   state.playerId = savedPlayerId;
   state.name = savedName;
   state.roomCode = savedRoom;
+}
+
+function updateModeHint() {
+  const isBalance = modeInput.value === 'six3balance';
+  if (modeHint) modeHint.classList.toggle('hidden', !isBalance);
 }
 
 function setStatus(text) {
@@ -977,6 +983,7 @@ function saveHistory() {
   const events = currentRoundEvents(room);
   const mode = room.mode
     ? `${room.mode.playerCount} 人 · ${room.mode.deckCount} 副 · ${room.mode.landlordSlots} 地主`
+      + `${room.mode.balance ? '（平衡性调整）' : ''}`
     : '-';
   const lines = [
     '斗地主对局记录',
@@ -1815,8 +1822,10 @@ nameInput.addEventListener('keydown', (event) => {
 roomInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') joinRoom();
 });
+modeInput.addEventListener('change', updateModeHint);
 
 loadSaved();
+updateModeHint();
 render();
 
 if (state.roomCode && state.playerId && state.name) {
