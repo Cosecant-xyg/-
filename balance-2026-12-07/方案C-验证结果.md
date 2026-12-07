@@ -65,7 +65,6 @@
 
 ## 文件
 
-- `run-scheme-c.js`：本结果复现脚本
-- `scheme-C-result.json`：3000 局原始统计
+- `run-scheme-c.js`：本结果复现脚本（原始统计 JSON 由脚本生成，不纳入仓库）
 
 主项目文件未修改；本文件和脚本都在 `balance-2026-12-07/` 内。
