@@ -66,6 +66,7 @@ function evaluate({
                 heuristicWeights: mode.id === 'twelve6'
                   ? { landlord: heuristicWeight, farmer: Math.max(heuristicWeight, 5.0) }
                   : { landlord: heuristicWeight, farmer: Math.max(heuristicWeight, 2.0) },
+                heuristicActionWeight: side === 'farmer' ? 5.0 : 0,
               },
             );
             return action || heuristicAction;
