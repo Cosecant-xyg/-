@@ -1,14 +1,8 @@
 'use strict';
 
-const { createDeck, canBeat, sortCards, getModeConfig } = require('../server.js');
+const { createDeck, canBeat, sortCards } = require('../server.js');
 const { generateMoves } = require('./movegen.js');
 const { handFeatures } = require('./evaluate.js');
-const {
-  BASE_SCORE,
-  createRoundScore,
-  applyPlayScore,
-  computeSettlement,
-} = require('../game/scoring.js');
 
 const PLAYER_COUNT = 6;
 const FARMER_HAND = 25;
@@ -82,32 +76,26 @@ function chooseGroups(state, groups, landlordSeats, rng) {
   return claimed;
 }
 
-function dealStandard(seed = Date.now(), modeId = 'six3') {
-  const mode = getModeConfig(modeId);
-  if (mode.playerCount !== PLAYER_COUNT || mode.landlordSlots !== LANDLORD_GROUP_COUNT) {
-    throw new Error(`模拟器不支持模式 ${modeId}`);
-  }
-  const farmerHand = mode.farmerHandCount;
-  const landlordGroupSize = mode.landlordGroupSize;
-  const landlordCardCount = mode.landlordSlots * landlordGroupSize;
+function dealStandard(seed = Date.now()) {
   const rng = makeRng(seed);
-  const deck = shuffle(createDeck(mode.deckCount), rng);
-  const landlordCards = deck.slice(0, landlordCardCount);
-  const rest = deck.slice(landlordCardCount);
-  const groups = Array.from({ length: mode.landlordSlots }, (_, index) => sortCards(
-    landlordCards.slice(index * landlordGroupSize, (index + 1) * landlordGroupSize),
-  ));
+  const deck = shuffle(createDeck(3), rng);
+  const landlordCards = deck.slice(0, 12);
+  const rest = deck.slice(12); // 150
+  const groups = [
+    sortCards(landlordCards.slice(0, LANDLORD_GROUP_SIZE)),
+    sortCards(landlordCards.slice(6, 12)),
+  ];
 
   const markerA = Math.floor(rng() * rest.length);
   let markerB = Math.floor(rng() * (rest.length - 1));
   if (markerB >= markerA) markerB += 1;
 
   const hands = Array.from({ length: PLAYER_COUNT }, (_, seat) => (
-    sortCards(rest.slice(seat * farmerHand, (seat + 1) * farmerHand))
+    sortCards(rest.slice(seat * FARMER_HAND, (seat + 1) * FARMER_HAND))
   ));
   const markerCounts = Array(PLAYER_COUNT).fill(0);
-  markerCounts[Math.floor(markerA / farmerHand)] += 1;
-  markerCounts[Math.floor(markerB / farmerHand)] += 1;
+  markerCounts[Math.floor(markerA / FARMER_HAND)] += 1;
+  markerCounts[Math.floor(markerB / FARMER_HAND)] += 1;
 
   const landlordSeats = markerCounts
     .map((count, seat) => (count > 0 ? seat : -1))
@@ -143,8 +131,7 @@ function dealStandard(seed = Date.now(), modeId = 'six3') {
   const state = {
     seed,
     rng,
-    modeId: mode.id,
-    deckCount: mode.deckCount,
+    deckCount: 3,
     hands,
     roles,
     landlordSeats,
@@ -169,12 +156,6 @@ function dealStandard(seed = Date.now(), modeId = 'six3') {
     turns: 0,
     winnerCamp: null,
     winnerSeat: null,
-    scoreState: createRoundScore(BASE_SCORE),
-    roundTotal: BASE_SCORE,
-    multiplier: 1,
-    cardsPlayed: Array(PLAYER_COUNT).fill(0),
-    settlement: null,
-    deltas: null,
   };
   return state;
 }
@@ -187,7 +168,6 @@ function observe(state, seat) {
   return {
     seat,
     role: state.roles[seat],
-    modeId: state.modeId || 'six3',
     deckCount: state.deckCount || 3,
     hand: state.hands[seat].slice(),
     players: state.hands.map((hand, index) => ({
@@ -212,11 +192,6 @@ function observe(state, seat) {
     playedCards: state.playedCards.slice(),
     playedCounts,
     finishedOrder: state.finishedOrder.slice(),
-    roundTotal: state.roundTotal,
-    multiplier: state.multiplier,
-    cardsPlayed: state.cardsPlayed.slice(),
-    settlement: state.settlement,
-    deltas: state.deltas,
     legalMoves: legalMoves(state, seat),
   };
 }
@@ -241,30 +216,12 @@ function finishPlayer(state, seat) {
   const landlordWon = state.landlordFinishedMarkers >= state.landlordWinNeed;
   const farmerWon = state.farmerFinishedCount >= state.farmerWinNeed;
   if (landlordWon || farmerWon) {
-    const winnerCamp = landlordWon ? 'landlord' : 'farmer';
-    state.winnerCamp = winnerCamp;
+    state.winnerCamp = landlordWon ? 'landlord' : 'farmer';
     state.winnerSeat = seat;
     state.turnSeat = null;
     state.currentCombo = null;
     state.currentCards = [];
     state.lastPlaySeat = null;
-    const winnerSeats = [];
-    const loserSeats = [];
-    for (let index = 0; index < PLAYER_COUNT; index += 1) {
-      if (state.roles[index] === winnerCamp) winnerSeats.push(index);
-      else loserSeats.push(index);
-    }
-    const settlement = computeSettlement({
-      poolScore: state.scoreState.total,
-      seatCount: PLAYER_COUNT,
-      winnerSeats,
-      loserSeats,
-      finishedOrder: state.finishedOrder,
-      cardsPlayed: state.cardsPlayed,
-      remainingCards: state.hands.map((hand) => hand.length),
-    });
-    state.settlement = settlement;
-    state.deltas = settlement.deltas;
     return;
   }
 
@@ -290,10 +247,6 @@ function applyMove(state, seat, move) {
   state.playedCards.push(...move.cards);
   state.history.push({ seat, type: 'play', combo: move.combo, cards: move.cards });
   state.turns += 1;
-  state.cardsPlayed[seat] += move.cards.length;
-  applyPlayScore(state.scoreState, move.combo);
-  state.roundTotal = state.scoreState.total;
-  state.multiplier = state.scoreState.multiplier;
 
   if (state.hands[seat].length === 0) {
     finishPlayer(state, seat);
@@ -322,8 +275,8 @@ function applyPass(state, seat) {
   return true;
 }
 
-function playGame({ seed = Date.now(), modeId = 'six3', policyFor = null, maxTurns = 2000, onDecision = null } = {}) {
-  const state = dealStandard(seed, modeId);
+function playGame({ seed = Date.now(), policyFor = null, maxTurns = 2000, onDecision = null } = {}) {
+  const state = dealStandard(seed);
   const policies = [];
   for (let seat = 0; seat < PLAYER_COUNT; seat += 1) {
     policies[seat] = policyFor ? policyFor(state, seat) : null;

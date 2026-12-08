@@ -5,7 +5,6 @@ const { generateMoves } = require('./movegen.js');
 const { countsFromCards, subtractCards, estimateMoves } = require('./evaluate.js');
 const { extractFeaturesFast, predict } = require('./value.js');
 const { chooseEndgameAction } = require('./pimc.js');
-const { comboScoreEffect } = require('../game/scoring.js');
 
 const DEFAULT_WEIGHTS = {
   afterMoves: 12,
@@ -26,8 +25,6 @@ const DEFAULT_WEIGHTS = {
   valueWeight: 0, // 价值模型权重；0 表示不用价值模型
   control: 0, // 记牌器：无更大未知牌时的控制牌加分
   blockControl: 1, // 对手剩1~2张时，优先用记牌器判断“无更大未知牌”的控制牌封锁
-  scoreWeight: 0, // 计分导向：牌型加分/炸弹倍率的期望得分项权重；0=关闭
-  scoreObjective: 0, // PIMC 收益按本局得分差评估（1=启用）
 };
 
 function nextActiveSeat(observation, seat) {
@@ -134,20 +131,12 @@ function scoreMove(move, context) {
       score -= 200;
     }
   }
-  if (context.valueModel && (weights.valueWeight > 0 || weights.scoreWeight > 0)) {
+  if (context.valueModel && weights.valueWeight > 0) {
     const probability = predict(
       context.valueModel,
       extractFeaturesFast(context.observation, remaining, move, afterMoves, after, counts),
     );
-    if (weights.valueWeight > 0) score -= weights.valueWeight * probability;
-    if (weights.scoreWeight > 0) {
-      const effect = comboScoreEffect(move.combo);
-      const poolGain = effect.added + (context.roundTotal || 0) * (effect.factor - 1);
-      if (poolGain !== 0) {
-        // 领先时加池/倍率提高自己的分成，落后时反过来压低池。
-        score -= weights.scoreWeight * poolGain * (2 * probability - 1) * 0.25;
-      }
-    }
+    score -= weights.valueWeight * probability;
   }
   if (context.isFollow && context.protect) score -= 2;
   if (context.isLead) score += Math.max(0, 17 - mainRank) * 0.01;
@@ -370,7 +359,6 @@ class HeuristicPolicy {
       protect: false,
       observation,
       valueModel: this.valueModels[observation.role] || null,
-      roundTotal: observation.roundTotal || 0,
     };
 
     if (this.enablePimc
@@ -390,7 +378,6 @@ class HeuristicPolicy {
         passAllowed: Boolean(observation.currentCombo),
         rolloutPolicy: this.rolloutPolicy,
         worlds: roleWeights.pimcWorlds || 6,
-        objective: roleWeights.scoreObjective ? 'score' : 'win',
       });
       if (endgame) return endgame;
     }

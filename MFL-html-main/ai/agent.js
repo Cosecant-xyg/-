@@ -7,19 +7,13 @@ const { canBeatCurrent } = require('../server.js');
 const { makePolicy } = require('./policy.js');
 const { handFeatures } = require('./evaluate.js');
 
-const policies = new Map();
+let policy = null;
 
-function loadWeights(modeId = null) {
+function loadWeights() {
   try {
     const raw = fs.readFileSync(path.join(__dirname, 'weights.json'), 'utf8');
     const data = JSON.parse(raw);
-    const base = data.weights || data;
-    const overrides = modeId && data.modeWeights && data.modeWeights[modeId];
-    if (!overrides) return base;
-    return {
-      landlord: { ...base.landlord, ...(overrides.landlord || {}) },
-      farmer: { ...base.farmer, ...(overrides.farmer || {}) },
-    };
+    return data.weights || data;
   } catch (error) {
     return {};
   }
@@ -35,11 +29,9 @@ function loadValueModel() {
   }
 }
 
-function getPolicy(modeId = 'six3') {
-  if (!policies.has(modeId)) {
-    policies.set(modeId, makePolicy(loadWeights(modeId), loadValueModel()));
-  }
-  return policies.get(modeId);
+function getPolicy() {
+  if (!policy) policy = makePolicy(loadWeights(), loadValueModel());
+  return policy;
 }
 
 function buildObservation(room, seat) {
@@ -55,8 +47,7 @@ function buildObservation(room, seat) {
   return {
     seat,
     role: roles[seat],
-    modeId: room.roundMode?.id || room.modeId || 'six3',
-    deckCount: room.roundMode?.deckCount || room.mode?.deckCount || 3,
+    deckCount: room.mode?.deckCount || 3,
     hand: hand.map((card) => ({
       id: card.id,
       rank: card.rank,
@@ -86,9 +77,6 @@ function buildObservation(room, seat) {
     playedCards: room.playedCards.slice(),
     playedCounts,
     finishedOrder: room.finishedOrder.slice(),
-    roundTotal: room.roundScore || 10,
-    multiplier: room.multiplier || 1,
-    cardsPlayed: (room.cardsPlayed || []).slice(),
     legalMoves,
   };
 }
@@ -98,7 +86,7 @@ function chooseBotAction(room, seat) {
   if (!observation.legalMoves.length) {
     return room.currentCombo ? { action: 'pass' } : null;
   }
-  const action = getPolicy(observation.modeId).chooseAction(observation, Math.random);
+  const action = getPolicy().chooseAction(observation, Math.random);
   if (action.action === 'play' && action.move) {
     return action;
   }

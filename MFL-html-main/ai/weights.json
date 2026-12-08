@@ -1,6 +1,6 @@
 {
   "trainedAt": "2026-12-06T20:04:45.109Z",
-  "method": "card-counter features + role-specific value models + endgame planning + farmer blocking + six3balance settlement-aware tuning",
+  "method": "card-counter features + role-specific value models + endgame planning + farmer blocking",
   "weights": {
     "landlord": {
       "afterMoves": 12,
@@ -20,9 +20,7 @@
       "pimcCandidates": 4,
       "valueWeight": 40,
       "blockControl": 1,
-      "control": 0,
-      "scoreWeight": 0,
-      "scoreObjective": 0
+      "control": 0
     },
     "farmer": {
       "afterMoves": 12,
@@ -42,22 +40,7 @@
       "pimcCandidates": 4,
       "valueWeight": 0,
       "blockControl": 1,
-      "control": 0,
-      "scoreWeight": 0,
-      "scoreObjective": 0
-    }
-  },
-  "modeWeights": {
-    "six3balance": {
-      "landlord": {
-        "scoreWeight": 0,
-        "scoreObjective": 0
-      },
-      "farmer": {
-        "cardsShed": 1,
-        "scoreWeight": 0,
-        "scoreObjective": 0
-      }
+      "control": 0
     }
   },
   "metrics": {
@@ -92,28 +75,11 @@
       "file": "value-model.json",
       "landlordAccuracy": 0.764008350730689,
       "farmerAccuracy": 0.7049996786838892
-    },
-    "six3balanceScore": {
-      "gamesPerSeedSet": 400,
-      "farmerCardsShed": 1,
-      "tuningSeedBase": 71000000,
-      "tuningBaselineMean": 400.5,
-      "tuningSelectedMean": 1030.2,
-      "validationSeedBase": 72000000,
-      "validationBaselineMean": -213.1,
-      "validationSelectedMean": 80.3,
-      "validationBaselineMedian": -48,
-      "validationSelectedMedian": -48.5,
-      "landlordCardsShed": 0.45,
-      "directScoreObjectivesEnabled": false
     }
   },
   "notes": [
     "card counter uses own hand + public played cards only",
     "farmer valueWeight=0; farmer uses card-counter blockControl",
-    "standard six3 keeps scoreWeight=0/scoreObjective=0 for both roles",
-    "six3balance farmer cardsShed=1 improves mean personal delta on two independent 400-game seed sets; direct score objectives are disabled",
-    "six3balance landlord keeps cardsShed=0.45 and the win objective",
     "self-play 5 batches x 2000 games"
   ]
 }
