@@ -142,10 +142,20 @@ function loadSaved() {
 }
 
 function updateModeHint() {
+  const isTwelve = modeInput.value === 'twelve6';
+  if (testModeInput) {
+    testModeInput.disabled = isTwelve;
+    if (isTwelve) testModeInput.checked = false;
+  }
   const testMode = Boolean(testModeInput && testModeInput.checked);
   modeInput.disabled = testMode || Boolean(state.room);
   if (testMode) {
     modeHint.textContent = '测试模式：固定 6 人 · 3 副 · 2 地主；创建后不可退出；每局开始前主机可调整农民手牌、地主/农民胜利条件、地主牌是否可见。';
+    modeHint.classList.remove('hidden');
+    return;
+  }
+  if (isTwelve) {
+    modeHint.textContent = '12 人局：6 副牌、4 地主；农民 25 张、每组地主牌 6 张；地主 2 个名额 / 农民 4 人出完；AI 复用现有 6 人策略。';
     modeHint.classList.remove('hidden');
     return;
   }
@@ -693,6 +703,7 @@ function renderSeat(node, seat, viewerSeat, playerTotal) {
 function renderOpponents(room) {
   opponents.innerHTML = '';
   const total = room.mode?.playerCount || room.players.length;
+  opponents.classList.toggle('many', total > 8);
   const activeSeat = activeTurnSeat(room);
   for (let offset = 1; offset < total; offset += 1) {
     const seatIndex = (room.viewerSeat + offset + total) % total;
