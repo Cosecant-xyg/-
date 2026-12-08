@@ -43,6 +43,9 @@ function chooseUniversalAction(observation, legalMoves, model, options = {}) {
     heuristic: heuristicQuality ? heuristicQuality[index] : 0.5,
   }));
   if (observation.currentCombo) candidates.push({ action: 'pass', heuristic: passQuality });
+  const roleWeight = options.heuristicWeights && options.heuristicWeights[observation.role] !== undefined
+    ? options.heuristicWeights[observation.role]
+    : (options.heuristicWeight || 0);
   let best = null;
   let bestValue = -Infinity;
   for (const candidate of candidates) {
@@ -51,7 +54,7 @@ function chooseUniversalAction(observation, legalMoves, model, options = {}) {
     const prediction = predict(model, features);
     const value = prediction.win
       + (options.scoreWeight || 0.05) * prediction.score
-      + (options.heuristicWeight || 0) * candidate.heuristic;
+      + roleWeight * candidate.heuristic;
     if (value > bestValue + 1e-9) {
       bestValue = value;
       best = { ...candidate, value };

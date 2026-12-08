@@ -41,12 +41,12 @@ function shuffle(items, seed) {
   return result;
 }
 
-function collect({ modes, games, seed }) {
+function collect({ modes, games, seed, negatives = 2 }) {
   const weights = behaviorWeights();
   const samples = [];
   const stats = {};
   for (const modeId of modes) {
-    stats[modeId] = { games: 0, decisions: 0, landlordWins: 0, farmerWins: 0 };
+    stats[modeId] = { games: 0, decisions: 0, landlordWins: 0, farmerWins: 0, samples: 0 };
     for (let index = 0; index < games; index += 1) {
       const decisions = [];
       const game = playGame({
@@ -57,10 +57,26 @@ function collect({ modes, games, seed }) {
         onDecision: ({ state, seat, observation, action }) => {
           if (!action) return;
           try {
+            const chosen = extractFeatures(observation, action);
+            const alternatives = [];
+            const legalMoves = observation.legalMoves.slice();
+            const chosenMove = action.move;
+            const pool = legalMoves.filter((move) => (
+              !chosenMove || move.cards.length !== chosenMove.cards.length
+              || !move.cards.every((card, cardIndex) => card.id === chosenMove.cards[cardIndex].id)
+            ));
+            for (let pick = 0; pick < negatives && pool.length; pick += 1) {
+              const index = Math.floor(Math.random() * pool.length);
+              const move = pool.splice(index, 1)[0];
+              alternatives.push(extractFeatures(observation, { action: 'play', move }));
+            }
+            if (action.action === 'play' && observation.currentCombo) {
+              alternatives.push(extractFeatures(observation, { action: 'pass' }));
+            }
             decisions.push({
-              seat,
               role: state.roles[seat],
-              features: extractFeatures(observation, action),
+              chosen,
+              alternatives,
             });
           } catch (error) {
             // 特征异常不应中断数据收集。
@@ -74,14 +90,24 @@ function collect({ modes, games, seed }) {
       const winner = game.winnerCamp;
       for (const decision of decisions) {
         const win = decision.role === winner ? 1 : 0;
+        // 动作级标签：行为策略选择的动作是正样本，同局面其它合法动作是负样本。
         samples.push({
-          features: decision.features,
-          win,
+          features: decision.chosen,
+          win: 1,
           score: win ? 1 : -1,
           modeId,
         });
+        for (const negative of decision.alternatives) {
+          samples.push({
+            features: negative,
+            win: 0,
+            score: 0,
+            modeId,
+          });
+        }
       }
       stats[modeId].decisions += decisions.length;
+      stats[modeId].samples += decisions.reduce((sum, decision) => sum + 1 + decision.alternatives.length, 0);
     }
   }
   return { samples, stats };

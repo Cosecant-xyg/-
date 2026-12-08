@@ -55,7 +55,14 @@ function evaluate({
           observation,
           observation.legalMoves,
           universalModel,
-          { heuristicPolicy: fallback, heuristicAction, heuristicWeight: 1.0 },
+          {
+            heuristicPolicy: fallback,
+            heuristicAction,
+            heuristicWeight: 1.0,
+            heuristicWeights: mode.id === 'twelve6'
+              ? { landlord: 1.0, farmer: 5.0 }
+              : { landlord: 1.0, farmer: 2.0 },
+          },
         );
         return action || heuristicAction;
       },

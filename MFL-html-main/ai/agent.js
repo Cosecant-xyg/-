@@ -58,6 +58,14 @@ function universalEnabled() {
   return process.env.AI_POLICY === 'universal' || process.env.AI_UNIVERSAL === '1';
 }
 
+function useUniversalFor(observation) {
+  if (!universalEnabled()) return false;
+  if (process.env.AI_UNIVERSAL_ALL === '1') return true;
+  // 首轮动作级模型只在 12 人地主侧达到 +5pp；其余模式/农民继续用启发式，
+  // 避免把尚未验证的通用模型直接推到线上。
+  return observation.modeId === 'twelve6' && observation.role === 'landlord';
+}
+
 function buildObservation(room, seat) {
   const hand = room.hands[seat] || [];
   const roles = room.seats.map((_, index) => (
@@ -116,7 +124,7 @@ function chooseBotAction(room, seat) {
     return room.currentCombo ? { action: 'pass' } : null;
   }
   const fallback = getPolicy(observation.modeId);
-  if (universalEnabled()) {
+  if (useUniversalFor(observation)) {
     const fallbackAction = fallback.chooseAction(observation, Math.random);
     const universalAction = chooseUniversalAction(
       observation,
@@ -126,6 +134,9 @@ function chooseBotAction(room, seat) {
         heuristicPolicy: fallback,
         heuristicAction: fallbackAction,
         heuristicWeight: 1.0,
+        heuristicWeights: observation.modeId === 'twelve6'
+          ? { landlord: 1.0, farmer: 5.0 }
+          : { landlord: 1.0, farmer: 2.0 },
       },
     );
     if (universalAction) return universalAction;
