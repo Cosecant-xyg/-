@@ -44,10 +44,7 @@ const TEXT_RANK = {
 const MODES = {
   classic3: { id: 'classic3', playerCount: 3, deckCount: 1, landlordSlots: 1, farmerHandCount: 17, landlordGroupSize: 3 },
   five2: { id: 'five2', playerCount: 5, deckCount: 2, landlordSlots: 2, farmerHandCount: 20, landlordGroupSize: 4 },
-  six3: {
-    id: 'six3', playerCount: 6, deckCount: 3, landlordSlots: 2, farmerHandCount: 26,
-    landlordGroupSize: 3, landlordWinNeed: 2, farmerWinNormal: 3, farmerWinDragon: 4,
-  },
+  six3: { id: 'six3', playerCount: 6, deckCount: 3, landlordSlots: 2, farmerHandCount: 26, landlordGroupSize: 3 },
   twelve6: {
     id: 'twelve6', playerCount: 12, deckCount: 6, landlordSlots: 4, farmerHandCount: 26,
     landlordGroupSize: 3,
