@@ -83,6 +83,7 @@ node ai/train-value-pimc.js --games=1000 --samples=3 --worlds=3  # 动作级软�
 node ai/eval-modes.js --modes=six3,twelve6 --games=300 --profile=heuristic
 node ai/eval-universal.js --modes=six3,twelve6 --games=100 --heuristicWeight=1
 node ai/train-universal.js --modes=six3,twelve6 --games=200 --epochs=10
+node ai/tune-twelve-farmer.js --games=80 --passes=2
 npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
 npm run ai:league   # random / single / default / trained-v2 两两联赛
 ```
@@ -172,6 +173,7 @@ git push
 | `ai/train-universal.js` | 6/12 人混合自博弈收集 + 训练 | 写 `weights-universal.json` |
 | `ai/eval-modes.js` | 跨模式基线（heuristic/production/universal） | 读 6/12 人胜率、回合、耗时 |
 | `ai/eval-universal.js` | 通用模型单侧 vs 启发式 | 地主/农民两侧分别评估 |
+| `ai/tune-twelve-farmer.js` | 12 人农民参数坐标扫描 | 筛选+独立种子验证，防止过拟合 |
 | `ai/movegen.js` | 从手牌生成合法出牌 | `generateMoves(hand)`；覆盖单/对/顺/连对/三带/四带/飞机/星炸/王炸；附件只取“最便宜”的一组，未穷举所有附件组合 |
 | `ai/evaluate.js` | 手牌拆分/手数估计 | `countsFromCards` / `estimateMoves` / `handFeatures`；贪心估计，不是精确最小手数 |
 | `ai/policy.js` | 启发式策略 + 终局规划 + 价值模型接入 | `DEFAULT_WEIGHTS` / `makePolicy` / `findFinishPlan`；团队规则、炸弹保留、两步收尾 |
