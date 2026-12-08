@@ -1135,10 +1135,105 @@ function recordLowCardChanges(room) {
   }
 }
 
+// 4 地主 / 4 组（以及未来 7~11 人不等组）的通用 AI 选组：
+// 每个 AI 只看自己的手牌评估每组，再用小规模全局分配避免互相抢组。
+function buildMultiAiLandlordGroupPlan(room) {
+  const groups = room.landlordGroups || [];
+  const seats = room.landlordSeats || [];
+  if (!groups.length || !seats.length) return null;
+  if (room.roundMode && room.roundMode.landlordCardsVisible === false) return null;
+  const players = seats.map((seat) => {
+    const id = room.seats[seat];
+    return id ? room.players.get(id) : null;
+  });
+  if (players.some((player) => !player || !player.isBot)) return null;
+
+  const slots = [];
+  for (const seat of seats) {
+    const count = Math.max(0, room.landlordEntitlements[seat] || 0);
+    for (let index = 0; index < count; index += 1) slots.push(seat);
+  }
+  if (slots.length !== groups.length) return null;
+
+  const { handFeatures } = require('./ai/evaluate.js');
+  const movesBySeatGroup = new Map();
+  for (const seat of seats) {
+    const hand = room.hands[seat] || [];
+    for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
+      const moves = handFeatures(hand.concat(groups[groupIndex].cards)).moves;
+      movesBySeatGroup.set(`${seat}:${groupIndex}`, moves);
+    }
+  }
+
+  let best = null;
+  let bestScore = -Infinity;
+  const used = new Array(groups.length).fill(false);
+  const assignment = new Array(slots.length).fill(-1);
+  const search = (position, score) => {
+    if (position === slots.length) {
+      if (score > bestScore) {
+        bestScore = score;
+        best = assignment.slice();
+      }
+      return;
+    }
+    const seat = slots[position];
+    for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
+      if (used[groupIndex]) continue;
+      used[groupIndex] = true;
+      assignment[position] = groupIndex;
+      search(position + 1, score - (movesBySeatGroup.get(`${seat}:${groupIndex}`) || 0));
+      assignment[position] = -1;
+      used[groupIndex] = false;
+    }
+  };
+  search(0, 0);
+  if (!best) return null;
+
+  const preferences = seats.map((seat) => {
+    const hand = room.hands[seat] || [];
+    const scored = groups.map((group, index) => {
+      const moves = movesBySeatGroup.get(`${seat}:${index}`) || 0;
+      return {
+        groupId: group.id,
+        index: index + 1,
+        score: Math.round((100 / (1 + moves)) * 10) / 10,
+      };
+    });
+    const preferred = scored.reduce((bestItem, item) => (
+      !bestItem || item.score > bestItem.score ? item : bestItem
+    ), null);
+    return {
+      seat,
+      name: seatPlayerName(room, seat),
+      groups: scored,
+      preferredGroupId: preferred ? preferred.groupId : null,
+      preferredGroupIndex: preferred ? preferred.index : null,
+      preferredScore: preferred ? preferred.score : 0,
+    };
+  });
+
+  const plan = {};
+  best.forEach((groupIndex, slotIndex) => {
+    plan[groups[groupIndex].id] = slots[slotIndex];
+  });
+  const assignmentList = groups.map((group, index) => ({
+    groupId: group.id,
+    index: index + 1,
+    seat: plan[group.id],
+    name: seatPlayerName(room, plan[group.id]),
+  }));
+  room.landlordGroupPreferences = preferences;
+  recordAiLandlordPreferences(room, preferences, assignmentList, '多地主按各自手牌偏好全局分配');
+  return plan;
+}
+
 // 两个地主都是 AI 时，各自只用自己的手牌评估两组牌，形成偏好；再按偏好分配。
 // 不再同时用两个地主的手牌算“总手数”，避免AI地主互相共享私有手牌信息。
 function buildAiLandlordGroupPlan(room) {
-  if (room.landlordSeats.length !== 2 || room.landlordGroups.length !== 2) return null;
+  if (room.landlordSeats.length !== 2 || room.landlordGroups.length !== 2) {
+    return buildMultiAiLandlordGroupPlan(room);
+  }
   // 测试模式隐藏地主牌时，AI 也不应评估牌面，直接走随机选组。
   if (room.roundMode && room.roundMode.landlordCardsVisible === false) return null;
   const players = room.landlordSeats.map((seat) => {
@@ -1332,8 +1427,8 @@ function prepareFirstPlayer(room) {
     return;
   }
 
-  // 两名地主都是 AI：各自按自己手牌计算先手优势，优势大的一方先出。
-  if (room.landlordSeats.length === 2
+  // 全部地主都是 AI：各自按自己手牌计算先手优势，优势大的一方先出。
+  if (room.landlordSeats.length > 1
     && room.landlordSeats.every((seat) => {
       const playerId = room.seats[seat];
       const player = playerId ? room.players.get(playerId) : null;
@@ -1347,7 +1442,7 @@ function prepareFirstPlayer(room) {
     const detail = ordered.map((item) => (
       `${seatPlayerName(room, item.seat)} 优势 ${Math.round(item.score)}（${item.moves} 手，${item.bombs} 炸，高牌 ${item.highCards}）`
     )).join('；');
-    pushHistory(room, `两名地主到下一地主的农民数相同，AI 按各自手牌计算先手优势：${detail}；由 ${seatPlayerName(room, first)} 先出`);
+    pushHistory(room, `地主到下一地主的农民数相同，${room.landlordSeats.length} 名 AI 地主按各自手牌计算先手优势：${detail}；由 ${seatPlayerName(room, first)} 先出`);
     startPlaying(room, first);
     return;
   }

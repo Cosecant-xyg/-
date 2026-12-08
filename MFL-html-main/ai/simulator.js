@@ -1,9 +1,10 @@
 'use strict';
 
-const { createDeck, canBeat, sortCards } = require('../server.js');
+const { createDeck, canBeat, sortCards, getModeConfig } = require('../server.js');
 const { generateMoves } = require('./movegen.js');
 const { handFeatures } = require('./evaluate.js');
 
+// 兼容旧调用方：训练/测试仍可按 6 人标准局的常量取用。
 const PLAYER_COUNT = 6;
 const FARMER_HAND = 25;
 const LANDLORD_GROUP_SIZE = 6;
@@ -32,8 +33,8 @@ function shuffle(cards, rng) {
 }
 
 function nextUnfinished(state, fromSeat) {
-  for (let offset = 1; offset <= PLAYER_COUNT; offset += 1) {
-    const seat = (fromSeat + offset) % PLAYER_COUNT;
+  for (let offset = 1; offset <= state.playerCount; offset += 1) {
+    const seat = (fromSeat + offset) % state.playerCount;
     if (state.hands[seat].length > 0) return seat;
   }
   return null;
@@ -48,77 +49,105 @@ function isTeammate(state, firstSeat, secondSeat) {
   return state.roles[firstSeat] === state.roles[secondSeat];
 }
 
-function chooseGroups(state, groups, landlordSeats, rng) {
-  const claimed = new Map();
-  if (landlordSeats.length === 1) {
-    const seat = landlordSeats[0];
-    claimed.set(seat, [...groups[0], ...groups[1]]);
-    return claimed;
+function groupSizesFor(mode) {
+  if (Array.isArray(mode.landlordGroupSizes) && mode.landlordGroupSizes.length) {
+    return mode.landlordGroupSizes.slice();
   }
+  return Array(mode.landlordSlots).fill(mode.landlordGroupSize);
+}
 
-  // 两名普通地主：按座位顺序，各自从剩余组里挑让手牌更整齐的一组。
-  const remaining = [0, 1];
+// 每个地主按自己的手牌，从剩余组里挑让手牌最整齐的组合。
+// 兼容 1 人独龙、2 人各 1 组、4 人各 1 组，以及未来一人多组的情况。
+function chooseGroups(state, groups, landlordSeats, entitlements) {
+  const claimed = new Map();
+  const remaining = groups.map((_, index) => index);
   for (const seat of landlordSeats) {
-    let bestIndex = -1;
-    let bestMoves = Infinity;
-    for (const groupIndex of remaining) {
-      const candidate = state.hands[seat].concat(groups[groupIndex]);
-      const moves = handFeatures(candidate).moves;
-      if (moves < bestMoves) {
-        bestMoves = moves;
-        bestIndex = groupIndex;
+    const picks = Math.max(0, entitlements[seat] || 0);
+    const chosen = [];
+    for (let pick = 0; pick < picks && remaining.length; pick += 1) {
+      let bestIndex = -1;
+      let bestMoves = Infinity;
+      for (const groupIndex of remaining) {
+        const candidate = state.hands[seat].concat(chosen, groups[groupIndex]);
+        const moves = handFeatures(candidate).moves;
+        if (moves < bestMoves) {
+          bestMoves = moves;
+          bestIndex = groupIndex;
+        }
       }
+      if (bestIndex === -1) bestIndex = remaining[0];
+      chosen.push(...groups[bestIndex]);
+      remaining.splice(remaining.indexOf(bestIndex), 1);
     }
-    if (bestIndex === -1) bestIndex = remaining[0];
-    claimed.set(seat, groups[bestIndex]);
-    remaining.splice(remaining.indexOf(bestIndex), 1);
+    claimed.set(seat, chosen);
   }
   return claimed;
 }
 
-function dealStandard(seed = Date.now()) {
+/**
+ * 通用发牌：从 GAME_MODES 读取人数、副数、地主名额、农民手牌、地主组大小。
+ * 保留现有 6 人标准局的动态胜利和首家规则；7~11 人的不等组可通过
+ * mode.landlordGroupSizes 数组逐步接入。
+ */
+function dealMode(seed = Date.now(), modeId = 'six3') {
+  const mode = getModeConfig(modeId);
+  const playerCount = mode.playerCount;
+  const farmerHandCount = mode.farmerHandCount;
+  const groupSizes = groupSizesFor(mode);
+  const groupCount = groupSizes.length;
+  const markerCount = mode.landlordSlots;
   const rng = makeRng(seed);
-  const deck = shuffle(createDeck(3), rng);
-  const landlordCards = deck.slice(0, 12);
-  const rest = deck.slice(12); // 150
-  const groups = [
-    sortCards(landlordCards.slice(0, LANDLORD_GROUP_SIZE)),
-    sortCards(landlordCards.slice(6, 12)),
-  ];
 
-  const markerA = Math.floor(rng() * rest.length);
-  let markerB = Math.floor(rng() * (rest.length - 1));
-  if (markerB >= markerA) markerB += 1;
+  const deck = shuffle(createDeck(mode.deckCount), rng);
+  const landlordCardCount = groupSizes.reduce((sum, size) => sum + size, 0);
+  const landlordCards = deck.slice(0, landlordCardCount);
+  const rest = deck.slice(landlordCardCount);
+  const groups = [];
+  let groupOffset = 0;
+  for (const size of groupSizes) {
+    groups.push(sortCards(landlordCards.slice(groupOffset, groupOffset + size)));
+    groupOffset += size;
+  }
 
-  const hands = Array.from({ length: PLAYER_COUNT }, (_, seat) => (
-    sortCards(rest.slice(seat * FARMER_HAND, (seat + 1) * FARMER_HAND))
+  // 标记牌从剩余牌中随机落点；落点则决定它属于哪名玩家的手牌。
+  const markerPositions = new Set();
+  while (markerPositions.size < markerCount) {
+    markerPositions.add(Math.floor(rng() * rest.length));
+  }
+  const markerCounts = Array(playerCount).fill(0);
+  for (const position of markerPositions) {
+    markerCounts[Math.floor(position / farmerHandCount)] += 1;
+  }
+
+  const hands = Array.from({ length: playerCount }, (_, seat) => (
+    sortCards(rest.slice(seat * farmerHandCount, (seat + 1) * farmerHandCount))
   ));
-  const markerCounts = Array(PLAYER_COUNT).fill(0);
-  markerCounts[Math.floor(markerA / FARMER_HAND)] += 1;
-  markerCounts[Math.floor(markerB / FARMER_HAND)] += 1;
-
   const landlordSeats = markerCounts
     .map((count, seat) => (count > 0 ? seat : -1))
     .filter((seat) => seat >= 0);
   const entitlements = markerCounts.slice();
-  const claimed = chooseGroups({ hands }, groups, landlordSeats, rng);
+  const claimed = chooseGroups({ hands }, groups, landlordSeats, entitlements);
   for (const seat of landlordSeats) {
     hands[seat] = sortCards(hands[seat].concat(claimed.get(seat) || []));
   }
 
-  const roles = Array.from({ length: PLAYER_COUNT }, (_, seat) => (
+  const roles = Array.from({ length: playerCount }, (_, seat) => (
     landlordSeats.includes(seat) ? 'landlord' : 'farmer'
   ));
-  const farmerCount = PLAYER_COUNT - landlordSeats.length;
+  const farmerCount = playerCount - landlordSeats.length;
   const landlordMarkerTotal = landlordSeats.reduce((sum, seat) => sum + entitlements[seat], 0);
-  const landlordWinNeed = Math.ceil(landlordMarkerTotal / 2);
-  const farmerWinNeed = Math.ceil(farmerCount / 2);
+  const landlordWinNeed = Number.isFinite(mode.landlordWinNeed)
+    ? mode.landlordWinNeed
+    : Math.ceil(landlordMarkerTotal / 2);
+  const farmerWinNeed = Number.isFinite(mode.farmerWinNeed)
+    ? mode.farmerWinNeed
+    : Math.ceil(farmerCount / 2);
 
   // 首家：地主到下一地主之间农民数最多者；并列随机。
   const gaps = landlordSeats.map((fromSeat) => {
     let farmersPassed = 0;
-    for (let offset = 1; offset <= PLAYER_COUNT; offset += 1) {
-      const seat = (fromSeat + offset) % PLAYER_COUNT;
+    for (let offset = 1; offset <= playerCount; offset += 1) {
+      const seat = (fromSeat + offset) % playerCount;
       if (roles[seat] === 'landlord') break;
       farmersPassed += 1;
     }
@@ -128,11 +157,18 @@ function dealStandard(seed = Date.now()) {
   const candidates = gaps.filter((item) => item.farmersPassed === maxGap).map((item) => item.seat);
   const firstSeat = candidates[Math.floor(rng() * candidates.length)];
 
-  const state = {
+  return {
     seed,
     rng,
-    deckCount: 3,
+    modeId: mode.id,
+    playerCount,
+    deckCount: mode.deckCount,
+    farmerHandCount,
+    landlordGroupSize: groupSizes[0],
+    landlordGroupSizes: groupSizes,
+    landlordGroupCount: groupCount,
     hands,
+    initialHandSizes: hands.map((hand) => hand.length),
     roles,
     landlordSeats,
     farmerSeats: roles.map((role, seat) => (role === 'farmer' ? seat : -1)).filter((seat) => seat >= 0),
@@ -144,7 +180,7 @@ function dealStandard(seed = Date.now()) {
     farmerWinNeed,
     landlordFinishedMarkers: 0,
     farmerFinishedCount: 0,
-    finished: Array(PLAYER_COUNT).fill(false),
+    finished: Array(playerCount).fill(false),
     finishedOrder: [],
     currentCombo: null,
     currentCards: [],
@@ -152,12 +188,16 @@ function dealStandard(seed = Date.now()) {
     turnSeat: firstSeat,
     passCount: 0,
     playedCards: [],
+    cardsPlayed: Array(playerCount).fill(0),
     history: [],
     turns: 0,
     winnerCamp: null,
     winnerSeat: null,
   };
-  return state;
+}
+
+function dealStandard(seed = Date.now(), modeId = 'six3') {
+  return dealMode(seed, modeId);
 }
 
 function observe(state, seat) {
@@ -168,7 +208,12 @@ function observe(state, seat) {
   return {
     seat,
     role: state.roles[seat],
+    modeId: state.modeId,
+    playerCount: state.playerCount,
     deckCount: state.deckCount || 3,
+    farmerHandCount: state.farmerHandCount,
+    landlordGroupSize: state.landlordGroupSize,
+    landlordGroupCount: state.landlordGroupCount,
     hand: state.hands[seat].slice(),
     players: state.hands.map((hand, index) => ({
       seat: index,
@@ -245,6 +290,8 @@ function applyMove(state, seat, move) {
   state.lastPlaySeat = seat;
   state.passCount = 0;
   state.playedCards.push(...move.cards);
+  if (!state.cardsPlayed) state.cardsPlayed = Array(state.playerCount).fill(0);
+  state.cardsPlayed[seat] += move.cards.length;
   state.history.push({ seat, type: 'play', combo: move.combo, cards: move.cards });
   state.turns += 1;
 
@@ -275,10 +322,12 @@ function applyPass(state, seat) {
   return true;
 }
 
-function playGame({ seed = Date.now(), policyFor = null, maxTurns = 2000, onDecision = null } = {}) {
-  const state = dealStandard(seed);
+function playGame({
+  seed = Date.now(), modeId = 'six3', policyFor = null, maxTurns = 4000, onDecision = null,
+} = {}) {
+  const state = dealMode(seed, modeId);
   const policies = [];
-  for (let seat = 0; seat < PLAYER_COUNT; seat += 1) {
+  for (let seat = 0; seat < state.playerCount; seat += 1) {
     policies[seat] = policyFor ? policyFor(state, seat) : null;
   }
 
@@ -312,6 +361,7 @@ function playGame({ seed = Date.now(), policyFor = null, maxTurns = 2000, onDeci
     winnerCamp: state.winnerCamp,
     winnerSeat: state.winnerSeat,
     turns: state.turns,
+    modeId: state.modeId,
     state,
   };
 }
@@ -323,6 +373,7 @@ module.exports = {
   LANDLORD_GROUP_COUNT,
   makeRng,
   shuffle,
+  dealMode,
   dealStandard,
   observe,
   legalMoves,

@@ -6,14 +6,24 @@ const { generateMoves } = require('./movegen.js');
 const { canBeatCurrent } = require('../server.js');
 const { makePolicy } = require('./policy.js');
 const { handFeatures } = require('./evaluate.js');
+const { loadModel } = require('./universal-model.js');
+const { chooseUniversalAction } = require('./universal-policy.js');
 
-let policy = null;
+const policies = new Map();
+let universalModel = null;
+let universalLoaded = false;
 
-function loadWeights() {
+function loadWeights(modeId = null) {
   try {
     const raw = fs.readFileSync(path.join(__dirname, 'weights.json'), 'utf8');
     const data = JSON.parse(raw);
-    return data.weights || data;
+    const base = data.weights || data;
+    const overrides = modeId && data.modeWeights && data.modeWeights[modeId];
+    if (!overrides) return base;
+    return {
+      landlord: { ...base.landlord, ...(overrides.landlord || {}) },
+      farmer: { ...base.farmer, ...(overrides.farmer || {}) },
+    };
   } catch (error) {
     return {};
   }
@@ -29,9 +39,23 @@ function loadValueModel() {
   }
 }
 
-function getPolicy() {
-  if (!policy) policy = makePolicy(loadWeights(), loadValueModel());
-  return policy;
+function getPolicy(modeId = 'six3') {
+  if (policies.has(modeId)) return policies.get(modeId);
+  const next = makePolicy(loadWeights(modeId), loadValueModel());
+  policies.set(modeId, next);
+  return next;
+}
+
+function getUniversalModel() {
+  if (!universalLoaded) {
+    universalLoaded = true;
+    universalModel = loadModel();
+  }
+  return universalModel;
+}
+
+function universalEnabled() {
+  return process.env.AI_POLICY === 'universal' || process.env.AI_UNIVERSAL === '1';
 }
 
 function buildObservation(room, seat) {
@@ -47,7 +71,12 @@ function buildObservation(room, seat) {
   return {
     seat,
     role: roles[seat],
+    modeId: room.modeId || room.mode?.id || 'six3',
+    playerCount: room.seats.length,
     deckCount: room.mode?.deckCount || 3,
+    farmerHandCount: room.mode?.farmerHandCount || 25,
+    landlordGroupSize: room.mode?.landlordGroupSize || 6,
+    landlordGroupCount: room.landlordGroups?.length || room.mode?.landlordSlots || 2,
     hand: hand.map((card) => ({
       id: card.id,
       rank: card.rank,
@@ -86,7 +115,23 @@ function chooseBotAction(room, seat) {
   if (!observation.legalMoves.length) {
     return room.currentCombo ? { action: 'pass' } : null;
   }
-  const action = getPolicy().chooseAction(observation, Math.random);
+  const fallback = getPolicy(observation.modeId);
+  if (universalEnabled()) {
+    const fallbackAction = fallback.chooseAction(observation, Math.random);
+    const universalAction = chooseUniversalAction(
+      observation,
+      observation.legalMoves,
+      getUniversalModel(),
+      {
+        heuristicPolicy: fallback,
+        heuristicAction: fallbackAction,
+        heuristicWeight: 1.0,
+      },
+    );
+    if (universalAction) return universalAction;
+    return fallbackAction;
+  }
+  const action = fallback.chooseAction(observation, Math.random);
   if (action.action === 'play' && action.move) {
     return action;
   }
@@ -121,6 +166,7 @@ module.exports = {
   chooseBotAction,
   chooseBotGroup,
   getPolicy,
+  getUniversalModel,
   loadWeights,
   loadValueModel,
 };

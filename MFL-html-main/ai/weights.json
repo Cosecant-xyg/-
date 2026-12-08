@@ -43,6 +43,12 @@
       "control": 0
     }
   },
+  "modeWeights": {
+    "twelve6": {
+      "landlord": { "valueWeight": 0, "pimcMaxCards": 0 },
+      "farmer": { "valueWeight": 0, "pimcMaxCards": 0 }
+    }
+  },
   "metrics": {
     "vsDefault": {
       "landlordWR": 0.8635,
