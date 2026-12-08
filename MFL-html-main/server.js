@@ -1812,6 +1812,37 @@ function chooseBotCard(room, seat) {
   return lowestSingleAbove(hand, room.currentCombo.mainRank);
 }
 
+// 只计算“建议”，不落子；供真人玩家参考。
+function recommendationFor(room, seat) {
+  if (room.phase !== 'playing' || room.turnSeat !== seat) return null;
+  let action = null;
+  try {
+    action = getBotAgent().chooseBotAction(room, seat);
+  } catch (error) {
+    action = null;
+  }
+  if (action && action.action === 'play' && action.move) {
+    return {
+      action: 'play',
+      cards: action.move.cards.map(cloneCard),
+      combo: publicCombo(action.move.combo),
+      label: action.move.combo?.label || '',
+    };
+  }
+  if (room.currentCombo) {
+    return { action: 'pass', cards: [], combo: null, label: '不要' };
+  }
+  const card = chooseBotCard(room, seat);
+  if (!card) return null;
+  const combo = analyzeCombo([card]);
+  return {
+    action: 'play',
+    cards: [cloneCard(card)],
+    combo: publicCombo(combo),
+    label: combo?.label || '单张',
+  };
+}
+
 function applyBotBid(room, player) {
   const hasPositiveBid = room.bids.some((bid) => bid > 0);
   const score = hasPositiveBid ? 0 : 1;
@@ -3013,6 +3044,15 @@ async function handleAction(req, res) {
       }
       const combos = listCombos(cards);
       replyJson(res, 200, { ok: true, combos: comboOptions(room, combos) });
+      return;
+    }
+
+    if (action === 'recommend') {
+      if (room.phase !== 'playing' || room.turnSeat !== seat) {
+        replyJson(res, 200, { ok: true, recommendation: null });
+        return;
+      }
+      replyJson(res, 200, { ok: true, recommendation: recommendationFor(room, seat) });
       return;
     }
 
