@@ -105,7 +105,7 @@ git commit -m "说明"
 git push
 ```
 
-- Git 便携版：`E:\Tools\PortableGit`（已加入用户 PATH）；提交身份 `Wessex <wzqin@stu.pku.edu.cn>`。
+- Git 便携版：`E:\Tools\PortableGit`（已加入用户 PATH）；当前提交身份 `Cosecant-xyg <2537467156@qq.com>`（2026-12-08 切换；此前历史提交为 `Wessex <wzqin@stu.pku.edu.cn>`）。
 - 远程：GitHub，远程名 `origin`，主分支 `main`；SSH 密钥 `C:\Users\阿法\.ssh\id_ed25519`。
 - 完整流程、同步场景、冲突处理、救命命令见 `docs/GIT-协作指南.md`。
 - 重复副本已清理；`.gitignore` 仍忽略 `* (1).*`，以后出现也不会进版本库。**只改主文件**。

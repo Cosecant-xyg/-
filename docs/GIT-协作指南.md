@@ -29,7 +29,7 @@ git 是**代码的版本存档系统**。它不改变你的文件，只是不断
 | 项目 | 值 |
 |---|---|
 | Git 版本 | 2.56.1（便携版，装在 `E:\Tools\PortableGit`，已加入用户 PATH） |
-| 提交身份 | `Wessex <wzqin@stu.pku.edu.cn>` |
+| 提交身份 | `Cosecant-xyg <2537467156@qq.com>`（2026-12-08 起；更早提交为 `Wessex <wzqin@stu.pku.edu.cn>`） |
 | 默认分支 | `main` |
 | 首个提交 | `c0a2826` 初始提交，63 个文件 |
 | SSH 密钥 | `C:\Users\阿法\.ssh\id_ed25519`（GitHub 认证用，已设为 git 的 ssh 客户端） |
