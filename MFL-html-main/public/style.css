@@ -2293,8 +2293,8 @@ body {
 .hand-inspect {
   position: absolute;
   z-index: 6;
-  top: 0;
-  height: 132px;
+  top: 6px;
+  height: 148px;
   padding: 6px 8px;
   border: 1px solid rgba(239, 195, 95, 0.45);
   border-radius: var(--radius);
