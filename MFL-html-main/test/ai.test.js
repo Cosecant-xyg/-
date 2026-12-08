@@ -16,11 +16,11 @@ for (let seed = 1; seed <= 20; seed += 1) {
   assert.equal(state.landlordWinNeed, Math.ceil(2 / 2));
   assert.equal(state.farmerWinNeed, Math.ceil(state.farmerSeats.length / 2));
   for (const seat of state.landlordSeats) {
-    const expected = 25 + (state.entitlements[seat] > 1 ? 12 : 6);
+    const expected = 26 + (state.entitlements[seat] > 1 ? 6 : 3);
     assert.equal(state.hands[seat].length, expected, `seed ${seed} 地主手牌数`);
   }
   for (const seat of state.farmerSeats) {
-    assert.equal(state.hands[seat].length, 25, `seed ${seed} 农民手牌数`);
+    assert.equal(state.hands[seat].length, 26, `seed ${seed} 农民手牌数`);
   }
 }
 console.log('OK: 20 次发牌手牌数/地主名额/胜利阈值正确');

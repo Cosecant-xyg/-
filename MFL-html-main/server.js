@@ -59,8 +59,9 @@ const GAME_MODES = {
     playerCount: 6,
     deckCount: 3,
     landlordSlots: 2,
-    farmerHandCount: 25,
-    landlordGroupSize: 6,
+    // 正式标准局面：农民 26 张、2 组地主牌各 3 张（地主 29 张）。
+    farmerHandCount: 26,
+    landlordGroupSize: 3,
     markerFlow: true,
   },
   twelve6: {
@@ -84,20 +85,6 @@ const GAME_MODES = {
     farmerHandCount: 17,
     landlordGroupSize: 3,
     markerFlow: true,
-  },
-  six3balance: {
-    id: 'six3balance',
-    name: '6人·3副·2地主（平衡性调整）',
-    playerCount: 6,
-    deckCount: 3,
-    landlordSlots: 2,
-    // 平衡性调整：农民由 25 张增加到 26 张，每组地主牌相应从 6 张减到 3 张。
-    farmerHandCount: 26,
-    landlordGroupSize: 3,
-    markerFlow: true,
-    // 平衡性调整只改农民手牌与地主牌组大小；地主胜利条件保持标准规则
-    // （已出完名额和 >= ceil(总名额/2)，2 个名额时为 1）。
-    balance: true,
   },
   six3test: {
     id: 'six3test',

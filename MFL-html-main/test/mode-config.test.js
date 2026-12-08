@@ -13,21 +13,14 @@ for (const mode of Object.values(GAME_MODES)) {
   );
 }
 
-const balance = getModeConfig('six3balance');
-assert.equal(balance.playerCount, 6);
-assert.equal(balance.deckCount, 3);
-assert.equal(balance.landlordSlots, 2);
-assert.equal(balance.farmerHandCount, 26);
-assert.equal(balance.landlordGroupSize, 3);
-assert.equal(balance.landlordWinNeed, undefined);
-assert.equal(balance.balance, true);
-
-// 平衡性调整：普通双地主 4 农民 → 2 人；独龙 5 农民 → 3 人；地主保持标准 1 个名额
-assert.deepEqual(victoryNeeds(balance, 2, 4), { landlordWinNeed: 1, farmerWinNeed: 2 });
-assert.deepEqual(victoryNeeds(balance, 2, 5), { landlordWinNeed: 1, farmerWinNeed: 3 });
-
-// 标准模式仍按动态“过半”规则
+// 6 人正式标准局面：26 张农民手牌，2 组地主牌各 3 张（地主 29）
 const six3 = getModeConfig('six3');
+assert.equal(six3.playerCount, 6);
+assert.equal(six3.deckCount, 3);
+assert.equal(six3.landlordSlots, 2);
+assert.equal(six3.farmerHandCount, 26);
+assert.equal(six3.landlordGroupSize, 3);
+assert.equal(landlordGroupSizeFor(six3, 26), 3);
 assert.deepEqual(victoryNeeds(six3, 2, 4), { landlordWinNeed: 1, farmerWinNeed: 2 });
 assert.deepEqual(victoryNeeds(six3, 2, 5), { landlordWinNeed: 1, farmerWinNeed: 3 });
 
