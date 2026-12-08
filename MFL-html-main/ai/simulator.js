@@ -220,6 +220,11 @@ function observe(state, seat) {
     farmerHandCount: state.farmerHandCount,
     landlordGroupSize: state.landlordGroupSize,
     landlordGroupCount: state.landlordGroupCount,
+    landlordGroupCards: state.landlordCardsVisible === false
+      ? []
+      : (state.landlordGroups || []).flatMap((group) => (
+        Array.isArray(group) ? group : (group.cards || [])
+      )),
     landlordCardsVisible: state.landlordCardsVisible,
     hand: state.hands[seat].slice(),
     players: state.hands.map((hand, index) => ({

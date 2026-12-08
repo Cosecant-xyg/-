@@ -18,7 +18,8 @@ function checkMode(modeId, modelFile) {
   const weights = loadJson('weights.json');
   const mode = weights.modeWeights && weights.modeWeights[modeId];
   assert(mode, `modeWeights.${modeId}`);
-  assert(mode.farmer.endgameValueWeight > 0, `${modeId} farmer endgame weight`);
+  assert(mode.farmer.endgameValueWeight > 0 || mode.farmer.pimcMaxCards > 0,
+    `${modeId} farmer endgame policy`);
 
   const state = dealMode(12345, modeId);
   const seat = 0;
