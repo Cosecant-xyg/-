@@ -51,7 +51,7 @@ function chooseUniversalAction(observation, legalMoves, model, options = {}) {
   for (const candidate of candidates) {
     const actionFeatures = extractActionFeatures(observation, candidate, state);
     const features = state.values.concat(actionFeatures);
-    const prediction = predict(model, features);
+    const prediction = predict(model, features, observation.role);
     const value = prediction.win
       + (options.scoreWeight || 0.05) * prediction.score
       + roleWeight * candidate.heuristic;
