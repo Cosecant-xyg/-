@@ -6,7 +6,9 @@ const {
 } = require('../server.js');
 const { dealMode, playGame } = require('../ai/simulator.js');
 const { makePolicy } = require('../ai/policy.js');
-const { FEATURE_NAMES, extractFeatures, extractStateFeatures } = require('../ai/universal-features.js');
+const {
+  FEATURE_NAMES, ACTION_NAMES, extractFeatures, extractStateFeatures,
+} = require('../ai/universal-features.js');
 const { loadModel, predict } = require('../ai/universal-model.js');
 const { chooseUniversalAction } = require('../ai/universal-policy.js');
 const weightData = require('../ai/weights.json');
@@ -59,7 +61,7 @@ if (model) {
   const observation = require('../ai/simulator.js').observe(twelve, twelve.turnSeat);
   const stateFeatures = extractStateFeatures(observation);
   const fullFeatures = extractFeatures(observation, { action: 'play', move: observation.legalMoves[0] });
-  assert.equal(stateFeatures.values.length, 46);
+  assert.equal(stateFeatures.values.length, FEATURE_NAMES.length - ACTION_NAMES.length);
   assert.equal(fullFeatures.length, model.inputSize);
   const prediction = predict(model, fullFeatures);
   assert.ok(prediction.win >= 0 && prediction.win <= 1);
