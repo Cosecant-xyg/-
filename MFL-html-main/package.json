@@ -19,6 +19,7 @@
     "ai:tune-twelve-farmer": "node ai/tune-twelve-farmer.js",
     "ai:train-universal": "node ai/train-universal.js",
     "ai:train-farmer": "node ai/train-farmer.js",
+    "ai:eval-farmer-pimc": "node ai/eval-farmer-pimc.js",
     "ai:benchmark": "node ai/benchmark.js --batches=5 --games=2000",
     "ai:league": "node ai/league.js 200"
   }
