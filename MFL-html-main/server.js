@@ -1814,6 +1814,31 @@ function chooseBotCard(room, seat) {
 
 // 只计算“建议”，不落子；供真人玩家参考。
 function recommendationFor(room, seat) {
+  if (room.phase === 'landlordCardSelection') {
+    if (pendingGroupPicks(room, seat) <= 0) return null;
+    const group = getBotAgent().chooseBotGroup(room, seat);
+    if (!group) return null;
+    const groupIndex = Number(group.id.split('-')[1]);
+    return {
+      action: 'claimGroup',
+      groupId: group.id,
+      groupIndex,
+      cards: group.cards.map(cloneCard),
+      label: `第 ${groupIndex} 组地主牌`,
+    };
+  }
+  if (room.phase === 'firstPlayerSelection') {
+    if (!isLandlordSeat(room, seat)) return null;
+    const candidates = room.firstPlayerCandidates || [];
+    const firstSeat = candidates.includes(seat) ? seat : candidates[0];
+    if (firstSeat === undefined || firstSeat === null) return null;
+    return {
+      action: 'firstPlayer',
+      firstSeat,
+      cards: [],
+      label: `由 ${seatPlayerName(room, firstSeat)} 先出`,
+    };
+  }
   if (room.phase !== 'playing' || room.turnSeat !== seat) return null;
   let action = null;
   try {
@@ -3048,11 +3073,8 @@ async function handleAction(req, res) {
     }
 
     if (action === 'recommend') {
-      if (room.phase !== 'playing' || room.turnSeat !== seat) {
-        replyJson(res, 200, { ok: true, recommendation: null });
-        return;
-      }
-      replyJson(res, 200, { ok: true, recommendation: recommendationFor(room, seat) });
+      const recommendation = recommendationFor(room, seat);
+      replyJson(res, 200, { ok: true, recommendation });
       return;
     }
 
