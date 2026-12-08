@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-09 03:25（Asia/Shanghai）
+**最近更新**：2026-12-09 03:45（Asia/Shanghai）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -12,7 +12,7 @@
 - 游戏：3~12 人多人斗地主（当前已实现 3/5/6/12 人），局域网 HTTP + SSE。
 - 已实现模式：`classic3`、`five2`、`six3`（6 人 · 3 副 · 2 地主 · **26 张 / 地主组 3 张**，正式标准）、`six2`、`six3test`（6 人 · 3 副 · 2 地主 · 测试模式）、`twelve6`（12 人 · 6 副 · 4 地主 · **26 张 / 地主组 3 张**）；**7~11 人模式尚未实现**。`six3balance` 已删除，其配置并入标准 `six3`。
 - 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利、**边打边算计分**、**出完牌后最后一手继续接牌**。
-- AI：6 人正式标准已由 25/6 改为 **26/3**，旧 6 人 AI 指标（价值模型、PIMC、基准胜率）均基于旧配置，**已作废，需在新标准下重测/重训**；**通用 AI 实验**（`AI_POLICY=universal`，默认关闭）：73 维模式/可变人数特征 + 48-24-2 共享 action-value 模型（地主/农民独立头）；旧 12 人 25/6 配置指标（地主 88% / 农民 10%）也已作废。
+- AI：6 人正式标准已由 25/6 改为 **26/3**，旧 6 人 AI 指标（价值模型、PIMC、基准胜率）均基于旧配置，**已作废，需在新标准下重测/重训**；**通用 AI 实验**（`AI_POLICY=universal`，默认关闭）：73 维模式/可变人数特征 + 48-24-2 共享 action-value 模型（地主/农民独立头）；**残局意识 v1**：6/12 人地主用 PIMC、6/12 人农民用自博弈残局价值模型，300 局同种子四类均 +3pp 以上；旧 12 人 25/6 配置指标（地主 88% / 农民 10%）也已作废。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央计分榜（12 人两栏）、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
 - 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主指定/选牌阶段起可开关，地主指定/选组/首家/出牌均可自动，3 秒预览，可取消）；**AI 推荐**（只给参考、不自动出牌，手牌区左侧显示；开关在 AI 托管旁）；**检视手牌**（手牌区右下角开关，三列显示各牌面数量，0 红、可炸绿）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
@@ -87,6 +87,10 @@ node ai/train-farmer.js --games=100 --epochs=4
 node ai/eval-farmer-pimc.js --games=100 --maxCards=6 --worlds=3
 node ai/tune-twelve-farmer.js --games=80 --passes=2
 node ai/tune-twelve-balance.js --screenGames=60 --validateGames=300
+node ai/benchmark.js --games=1000 # 可指定局数
+npm run ai:endgame-six       # 6 人残局价值模型（3000 局）
+npm run ai:endgame-twelve    # 12 人残局价值模型（2000 局）
+npm run ai:eval-endgame      # 6/12 残局策略同种子对照（300 局）
 npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
 npm run ai:league   # random / single / default / trained-v2 两两联赛
 ```
@@ -196,6 +200,10 @@ git push
 | `ai/value-model.json` | 地主/农民两个线性价值模型 | 46 特征；`models.landlord` / `models.farmer` |
 | `ai/pimc.js` | 终局 PIMC / 动作评估 | 对手手牌采样 + 启发式 rollout；`chooseEndgameAction` / `evaluateCandidates` |
 | `ai/train-value-pimc.js` | 动作级软标签实验 | 用 rollout 收益训练，结果未超过 v4，默认不替换 |
+| `ai/train-endgame.js` | 残局自博弈采集 + 46 维价值模型训练 | 输出 `value-endgame-six.json` / `value-endgame-twelve.json` |
+| `ai/eval-endgame.js` | 残局策略同种子对照评估 | `npm run ai:eval-endgame` |
+| `ai/value-endgame-six.json` | 6 人残局价值模型 | 3000 局 / 63,933 行 |
+| `ai/value-endgame-twelve.json` | 12 人残局价值模型 | 2000 局 / 111,112 行 |
 
 ### 2.5 `MFL-html-main/test/`
 
@@ -214,6 +222,7 @@ git push
 | `test/autoplay.test.js` | AI 托管阶段覆盖（含地主指定/独龙）与托管选座 |
 | `test/twelve-mode.test.js` | 12 人模式配置、324 张发牌、4 组地主牌、4 标记与动态胜利 |
 | `test/universal-ai.test.js` | 3~12 人通用发牌、73 维特征、通用模型动作合法、4 地主 AI 选组 |
+| `test/endgame.test.js` | 6/12 人残局模型 46 维、模式权重、残局策略输出合法动作 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -530,10 +539,29 @@ dealStandard
 - 地主：`threatThreshold=2`、`bombOwnerThreshold=4`、`bombOpponentThreshold=1`、`teammatePassMode=0`、`breakBomb=30`、`valueWeight=40`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`；
 - 农民：`threatThreshold=5`、`bombOwnerThreshold=7`、`bombOpponentThreshold=2`、`teammatePassMode=1`、`breakBomb=15`、`valueWeight=0`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`。
 - 农民不使用价值模型（实测高权重会降胜率），使用记牌器 `blockControl` 封锁对手 1~2 张。
+- **残局模式权重**（`modeWeights`）：
+  - `six3` 地主：`pimcMaxCards=8`、`pimcWorlds=8`、`pimcCandidates=6`（保留 `valueWeight=40`）；
+  - `six3` 农民：`pimcMaxCards=0`、`endgameValueWeight=100`、`endgameValueMaxCards=6`，使用 `value-endgame-six.json`；
+  - `twelve6` 地主：`valueWeight=0`、`pimcMaxCards=6`、`pimcWorlds=8`、`pimcCandidates=6`；
+  - `twelve6` 农民：`pimcMaxCards=6`、`pimcWorlds=4`、`pimcCandidates=4`、`pimcCriticalOnly=true`、`endgameValueWeight=100`，使用 `value-endgame-twelve.json`。
+  - 3/5 人局不覆盖这些字段，保持原策略。
 
 ### 6.4 当前指标
 
 > 6 人标准已改为 26/3、12 人已改为 26/3；以下 v3/v4/v5 指标均基于旧 25/6 配置，已作废，需在新配置下重测。新配置 300 局启发式基线：6 人 63.67/36.33、12 人 57.67/42.33（种子 99000000）。
+
+**残局意识 v1（2026-12-09，同种子 300 局 / 99110000，单侧启用残局策略）：**
+
+| 模式 | 阵营 | 基线 | 残局策略 | 变化 |
+|---|---|---:|---:|---:|
+| six3 | 地主 | 62.00% | 68.00% | +6.00pp |
+| six3 | 农民 | 38.67% | 41.67% | +3.00pp |
+| twelve6 | 地主 | 57.00% | 62.00% | +5.00pp |
+| twelve6 | 农民 | 43.00% | 48.67% | +5.67pp |
+
+- 6 人残局模型：3000 局 / 63,933 行，地主准确率 70.94%、农民 65.13%；
+- 12 人残局模型：2000 局 / 111,112 行，地主准确率 67.17%、农民 65.33%；
+- 详细报告：`docs/AI训练-残局-v1.md`；复现：`npm run ai:eval-endgame`。
 
 - v3 基线（未重测）：对默认策略地主 **86.35%**、农民 **27.85%**（2000 局/阵营）。
 - 同种子配对（2000 局）：v3.2 对 v3.1，地主 82.30% / 农民 18.10%，两阵营均 **+0.40pp**。
@@ -553,6 +581,7 @@ dealStandard
 - AI **不能读取其它玩家手牌**；记牌器特征只由自己手牌 + 公开已出牌推导。
 - 最终地主使用价值模型；农民价值权重 0，靠 `blockControl` 使用记牌器。
 - 终局搜索只做自己手牌的 3 步规划；采样搜索实验未超过现策略，未接入。
+- **残局意识 v1 已接入**：6/12 人地主用 PIMC，农民用残局价值模型；`endgameValueWeight` 只在手牌 ≤6 生效，3/5 人不受影响。PIMC 仍按公开信息采样，不读取其它玩家手牌。
 - 训练脚本会写 JSON；更新后重启服务端/重新加载 AI。
 - 标准局面地主明显强势；10000 局自博弈是后续平衡调整的基线。
 - **已知策略缺陷（2026-12-07 实战复盘，D1-D6：终局排序、拆炸、炸弹平权、过牌不入评分、威胁判断、只看下家）与修复方案/验收指标见 `docs/AI实战复盘与训练建议-2026-12-07.md`；改 `policy.js` 前先读该文件第 3-6 节。v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用（回归测试见 `test/policy-regression.test.js`、`test/pimc.test.js`、`test/value.test.js`）。**
@@ -581,6 +610,7 @@ npm test
 - `autoplay.test.js`：`ALL AUTOPLAY TESTS PASSED`
 - `twelve-mode.test.js`：`ALL TWELVE MODE TESTS PASSED`
 - `universal-ai.test.js`：`ALL UNIVERSAL AI TESTS PASSED`
+- `endgame.test.js`：`ALL ENDGAME TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 

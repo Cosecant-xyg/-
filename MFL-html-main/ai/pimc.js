@@ -188,6 +188,8 @@ function chooseEndgameAction({
   passAllowed,
   rolloutPolicy,
   worlds = 6,
+  referenceMove = null,
+  minGain = 0,
 }) {
   const evaluated = evaluateCandidates({
     observation,
@@ -200,9 +202,11 @@ function chooseEndgameAction({
 
   let best = null;
   let bestValue = -Infinity;
+  let referenceValue = null;
   for (let order = 0; order < evaluated.results.length; order += 1) {
     const item = evaluated.results[order];
     const value = item.value + (evaluated.results.length - order) * 0.001;
+    if (referenceMove && item.move === referenceMove) referenceValue = value;
     if (value > bestValue) {
       bestValue = value;
       best = { action: 'play', move: item.move };
@@ -212,6 +216,9 @@ function chooseEndgameAction({
   if (evaluated.passValue !== null && evaluated.passValue > bestValue) {
     bestValue = evaluated.passValue;
     best = { action: 'pass' };
+  }
+  if (minGain > 0 && referenceValue !== null && bestValue - referenceValue < minGain) {
+    return null;
   }
 
   return best;

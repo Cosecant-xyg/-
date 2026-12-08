@@ -136,8 +136,9 @@ function extractFeaturesFast(observation, afterHand, move, afterMoves, afterCoun
     ? (move.combo.bombKind === 'king' ? 2 * (move.combo.m || 2) + 1 : (move.combo.n || 4))
     : 0;
   let nextSeat = null;
-  for (let offset = 1; offset <= 6; offset += 1) {
-    const seat = (observation.seat + offset) % 6;
+  const seatCount = observation.playerCount || 6;
+  for (let offset = 1; offset <= seatCount; offset += 1) {
+    const seat = (observation.seat + offset) % seatCount;
     const player = observation.players[seat];
     if (player && !player.finished && player.count > 0) {
       nextSeat = seat;
