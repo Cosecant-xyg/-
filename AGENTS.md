@@ -84,6 +84,7 @@ node ai/eval-modes.js --modes=six3,twelve6 --games=300 --profile=heuristic
 node ai/eval-universal.js --modes=six3,twelve6 --games=100 --heuristicWeight=1
 node ai/train-universal.js --modes=six3,twelve6 --games=200 --epochs=10
 node ai/train-farmer.js --games=100 --epochs=4
+node ai/eval-farmer-pimc.js --games=100 --maxCards=6 --worlds=3
 node ai/tune-twelve-farmer.js --games=80 --passes=2
 npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
 npm run ai:league   # random / single / default / trained-v2 两两联赛
@@ -173,6 +174,8 @@ git push
 | `ai/universal-policy.js` | 通用 action-value 选择，可融合启发式先验 | `chooseUniversalAction` |
 | `ai/train-universal.js` | 6/12 人混合自博弈收集 + 训练 | 写 `weights-universal.json` |
 | `ai/train-farmer.js` | 12 人农民专用样本收集与训练 | 正样本=启发式动作+前3动作，负样本=其它合法动作；实验性 |
+| `ai/twelve-farmer-pimc.js` | 12 人农民终局 PIMC | 手牌 ≤ maxCards 时采样对手+启发式 rollout；实验性，未接入 agent |
+| `ai/eval-farmer-pimc.js` | 12 人农民 PIMC/启发式同种子对比 | 输出农民胜率、残局决策数 |
 | `ai/eval-modes.js` | 跨模式基线（heuristic/production/universal） | 读 6/12 人胜率、回合、耗时 |
 | `ai/eval-universal.js` | 通用模型单侧 vs 启发式 | 地主/农民两侧分别评估 |
 | `ai/tune-twelve-farmer.js` | 12 人农民参数坐标扫描 | 筛选+独立种子验证，防止过拟合 |
@@ -627,6 +630,7 @@ $env:PORT='3999'; node server.js
 - 5/6 其它模式可复用策略但未专门训练；12 人模式复用 6 人模型，未做 12 人训练。
 - **通用 AI 实验**：`AI_POLICY=universal` 可启用 73 维共享 action-value 模型（共享主干 + 地主/农民独立输出头）；动作级标签版 100 局：6 人 82/14，12 人地主 **88%（+10.67pp）** / 农民 10%（低于启发式 22.67%）；当前只对 12 人地主启用，其它模式/农民继续启发式；`AI_UNIVERSAL_ALL=1` 才全量实验。
 - **专用 farmer 实验**：`ai/train-farmer.js` 单训 12 人农民模型，100 局验证动作偏好 88.08%，但对启发式 11% vs 基线 19%（种子 92000000），强候选只追平；不接入服务端，`weights.json` 未改。
+- **12 人农民 PIMC 实验**：`ai/twelve-farmer-pimc.js` 在农民 ≤6 张时采样 3 个世界/3 个候选；100 局 20% vs 启发式 22%，未提升，不接入服务端。
 - **2AI 地主选牌**：独立偏好分配，每个 AI 只用自己的手牌评估两组，不共享私有手牌；按预计手数归一化，偏好不同各拿，相同则高分者拿，同分按先出牌地主；仅支持当前 2 个地主/2 组牌。
 - **1 真人+1AI** 真人优先时，AI 会一直等待真人选完；真人挂机不会超时接管。
 - **调试者模式**只在加入房间时设置；中途切换需重新加入/刷新。

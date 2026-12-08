@@ -54,6 +54,13 @@ function buildWorld(observation, unseen, seed) {
   return {
     hands,
     roles: observation.players.map((player) => player.role),
+    modeId: observation.modeId,
+    playerCount: observation.playerCount,
+    deckCount: observation.deckCount,
+    farmerHandCount: observation.farmerHandCount,
+    landlordGroupSize: observation.landlordGroupSize,
+    landlordGroupCount: observation.landlordGroupCount,
+    landlordCardsVisible: observation.landlordCardsVisible,
     landlordSeats: observation.landlordSeats.slice(),
     farmerSeats: observation.farmerSeats.slice(),
     entitlements: observation.players.map((player) => player.entitlement),
