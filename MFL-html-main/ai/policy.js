@@ -340,6 +340,24 @@ class HeuristicPolicy {
     this.rolloutPolicy = null;
   }
 
+  scoreMoves(observation, moves = observation.legalMoves || []) {
+    if (!moves.length) return [];
+    const roleWeights = this.weights[observation.role] || this.weights.landlord;
+    const context = {
+      weights: roleWeights,
+      counts: countsFromCards(observation.hand),
+      hand: observation.hand,
+      handLength: observation.hand.length,
+      isLead: !observation.currentCombo,
+      isFollow: Boolean(observation.currentCombo),
+      allowBomb: false,
+      protect: false,
+      observation,
+      valueModel: this.valueModels[observation.role] || null,
+    };
+    return moves.map((move) => ({ move, score: scoreMove(move, context) }));
+  }
+
   chooseAction(observation, rng = Math.random) {
     const legalMoves = observation.legalMoves || [];
     if (!legalMoves.length) return { action: 'pass' };
