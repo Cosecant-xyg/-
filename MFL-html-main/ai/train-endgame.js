@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 const fs = require('fs');
 const path = require('path');
@@ -23,8 +23,9 @@ function main() {
   const args = parseArgs();
   const modes = String(args.modes).split(',').filter(Boolean);
   const weights = JSON.parse(JSON.stringify(weightData.weights));
+  const productionTeacher = args.teacher === 'production';
   for (const role of ['landlord', 'farmer']) {
-    weights[role].valueWeight = 0;
+    if (!productionTeacher) weights[role].valueWeight = 0;
     weights[role].pimcMaxCards = 0;
     weights[role].endgameValueWeight = 0;
   }
