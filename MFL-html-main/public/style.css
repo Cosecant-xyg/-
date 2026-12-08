@@ -2534,6 +2534,13 @@ body {
   text-align: left;
 }
 
+.scoreboard-table .scoreboard-pool {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .scoreboard-delta {
   font-variant-numeric: tabular-nums;
   font-weight: 700;

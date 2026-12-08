@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-08 02:10（Asia/Shanghai）  
+**最近更新**：2026-12-08 18:45（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -14,7 +14,7 @@
 - 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利、**边打边算计分**、**出完牌后最后一手继续接牌**。
 - AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型（v4，46 维）+ **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入 PIMC（配对旧策略两阵营各 +5.33pp），v4 价值模型准确率 79.4%/75.6%、强度持平略升。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
-- 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主选牌阶段起可开关，地主选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
+- 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主指定/选牌阶段起可开关，地主指定/选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
 - 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；重复副本已清理，文档集中在 `docs/`；`balance-2026-12-07/` 只保留报告、脚本与配置；对局记录不入库，统一放 `replays/` 并用其中的 `replay.js` 复原。
 - 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
@@ -68,6 +68,7 @@ node test/mode-config.test.js
 node test/scoring.test.js
 node test/finish-trick.test.js
 node test/seats.test.js
+node test/autoplay.test.js
 ```
 
 ### 1.3 AI 训练/评估
@@ -188,6 +189,7 @@ git push
 | `test/scoring.test.js` | 边打边算计分：炸弹倍率、结构加分、出完奖励、胜败分配零和、四舍五入 |
 | `test/finish-trick.test.js` | 出完牌接牌：pass 数、领出者、炸弹/王炸策略开关 |
 | `test/seats.test.js` | 换座/交换/清空座位的纯函数 |
+| `test/autoplay.test.js` | AI 托管阶段覆盖（含地主指定/独龙）与托管选座 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -386,7 +388,7 @@ UI v3 新增/依赖：
 - `roundArchives[]`：本房间已结束对局快照，含 `round`、`winnerCamp`、`settlement`、`players`、`events`、`remainingHands`；历史对局弹窗逐页使用。
 - `hostId` / `isHost`：房间创建者；主机退出时服务端关闭房间并向其它人类发送 `hostLeft`，前端回到创建/加入页面。
 - `debugHands[]`：仅 `viewer.isDebug` 时返回**其它 AI** 的 `{seat,name,role,cards}`；人类玩家手牌永不进入该字段。
-- `canAutoPlay` / `yourAutoPlay` / `autoPlayPreview`：AI 托管状态；预览只发给开启托管的本人，包含 `action`（`play`/`pass`/`claimGroup`/`firstPlayer`）、`cards`、`combo`、`groupId`、`groupIndex`、`firstSeat`、`label`、`deadline`、`remainingMs`。
+- `canAutoPlay` / `yourAutoPlay` / `autoPlayPreview`：AI 托管状态；预览只发给开启托管的本人，包含 `action`（`play`/`pass`/`claimGroup`/`keepLandlordAssignment`/`firstPlayer`）、`cards`、`combo`、`groupId`、`groupIndex`、`firstSeat`、`label`、`deadline`、`remainingMs`。
 - `canKeepAutoPlay` / `yourKeepAutoPlay`：保持托管；`yourKeepAutoPlay` 在本局结束后仍为 true，新一局自动恢复托管。
 - `autoRestartAt`：主机开启保持托管后，本局结束的自动开局时间戳（毫秒）；0 表示无自动开局。
 - `testMode` / `testConfig` / `canEditTestConfig` / `roundSettings`：测试模式房间标记、下一局参数、主机是否可改（仅 waiting/ended）、当前局实际参数（农民手牌/地主组/地主阈值/农民阈值/地主牌可见）。
@@ -436,7 +438,7 @@ UI v3 新增/依赖：
 - **调试**：入口在中央区域右上角，展开时占中央右半区，中央其它内容挤到左半区。
 - **顶部按钮**：左上角“房间管理”（主机，waiting/ended）；右侧依次是“计分榜”“历史对局”“规则”“房间码/复制/退出”。
 - **中央计分**：本局总分/倍率/结算一行；`ended` 时计分板显示 `本局开始分 + 本局得分 = 本局结束分`，得分绿正红负、结束分加粗并绿正红负。
-- **计分榜弹窗**：局 × 玩家表格（每局 delta，绿正红负），顶部汇总胜局/胜率/总分；X、点弹窗外、Esc 关闭。
+- **计分榜弹窗**：局 × 玩家表格（第 2 列为“本局总分”，其后为每局 delta，绿正红负），顶部汇总胜局/胜率/总分；X、点弹窗外、Esc 关闭。
 - **房间管理弹窗**：座位卡片（昵称/真人-AI/分数/在线），主机可换座/交换、踢人、删 AI、补 AI、开始下一局、复制邀请、取消自动开局；自助“换座”只列空位。
 - **规则弹窗**：四栏（当前配置、发牌/首次出牌、出牌/压牌、胜利）；右键点弹窗外或右上角关闭。
 - **历史对局弹窗**：按局分页，一页一局、内部滚动；右下角“导出本轮对局”。
@@ -452,9 +454,10 @@ UI v3 新增/依赖：
 - **2 AI 地主**：每个 AI **只用自己的手牌**分别评估两组牌（拿组后的预计手数归一化为总分 100 的偏好分），形成自己的偏好组；偏好不同各拿；偏好相同则偏好分高者拿，分数相同按“先出牌地主”规则（地主到下一地主之间农民数最多，另用座位号兜底）。不再同时用两个地主手牌算总手数。`aiPreference` 事件记录两组偏好分、偏好组、最终分配和 tie-break 原因。
 - **调试者模式**：加入时 `debug:true`；`buildState` 只给该玩家返回其它 **AI** 的 `debugHands`；人类玩家手牌永不下发。入口在中央区右上角，展开占中央右半区；默认折叠。
 - **AI 托管**：
-  - `toggleAutoPlay {enabled}`；允许阶段 `landlordCardSelection` / `firstPlayerSelection` / `playing`。
+  - `toggleAutoPlay {enabled}`；允许阶段 `landlordAssignment` / `landlordCardSelection` / `firstPlayerSelection` / `playing`。
+  - 双地主标记落在同一名真人身上时，托管会直接选择“自己保留全部地主名额（独龙）”，再继续自动选两组地主牌，不会卡在指定地主阶段。
   - 开启后轮到本人时，服务端先给出 3 秒预览：地主选组显示组号/牌面，首家显示人选，出牌显示牌/牌型。
-  - 3 秒后自动 `claimGroup` / `selectFirstPlayer` / `play` / `pass`；玩家可取消或手动操作退出。
+  - 3 秒后自动 `keepLandlordAssignment` / `claimGroup` / `selectFirstPlayer` / `play` / `pass`；玩家可取消或手动操作退出。
   - 每局 `makeRound` 清空普通托管；**保持托管**（`keepAutoPlaySeats`）跨局保留并在新一局重新挂回。
   - 主机勾选保持托管时，本局结束 5 秒后自动 `makeRound` 开下一局；取消保持托管、主机退出或人数不齐会取消自动开局。
   - 托管复用 `ai/agent.js` 的角色/手牌/公开记牌信息；测试模式隐藏地主牌时 AI 也随机选组。
@@ -543,6 +546,7 @@ npm test
 - `scoring.test.js`：`ALL SCORING TESTS PASSED`
 - `finish-trick.test.js`：`ALL FINISH TRICK TESTS PASSED`
 - `seats.test.js`：`ALL SEAT TESTS PASSED`
+- `autoplay.test.js`：`ALL AUTOPLAY TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 

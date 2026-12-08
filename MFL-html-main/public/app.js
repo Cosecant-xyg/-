@@ -1137,7 +1137,9 @@ function updateAutoPlayCountdown() {
   const action = state.room?.autoPlayPreview?.action;
   autoplayCountdown.textContent = action === 'claimGroup'
     ? `${seconds} 秒后选组`
-    : (action === 'firstPlayer' ? `${seconds} 秒后确认` : `${seconds} 秒后出牌`);
+    : (action === 'firstPlayer'
+      ? `${seconds} 秒后确认`
+      : (action === 'keepLandlordAssignment' ? `${seconds} 秒后选择独龙` : `${seconds} 秒后出牌`));
 }
 
 function renderAutoPlay(room) {
@@ -1166,6 +1168,8 @@ function renderAutoPlay(room) {
   }
   if (preview.action === 'claimGroup') {
     autoplayTitle.textContent = `AI 选择：${preview.label || '地主牌组'}`;
+  } else if (preview.action === 'keepLandlordAssignment') {
+    autoplayTitle.textContent = `AI 选择：${preview.label || '自己保留全部地主名额（独龙）'}`;
   } else if (preview.action === 'firstPlayer') {
     autoplayTitle.textContent = `AI 决定：${preview.label || '首次出牌'}`;
   } else {

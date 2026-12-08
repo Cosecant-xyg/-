@@ -30,7 +30,7 @@ const MAX_CHAT_LENGTH = 80;
 const BOT_ACTION_DELAY_MS = 650;
 const AUTO_PLAY_DELAY_MS = 3000;
 const AUTO_RESTART_DELAY_MS = 5000;
-const AUTO_PLAY_PHASES = new Set(['landlordCardSelection', 'firstPlayerSelection', 'playing']);
+const AUTO_PLAY_PHASES = new Set(['landlordAssignment', 'landlordCardSelection', 'firstPlayerSelection', 'playing']);
 
 const GAME_MODES = {
   classic3: {
@@ -1897,9 +1897,14 @@ function scheduleAutoRestart(room) {
 }
 
 // 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
-// 支持：地主选牌、选择首家、正常出牌。
+// 支持：地主指定（双标记直接独龙）、地主选牌、选择首家、正常出牌。
 function autoPlaySeatForPhase(room) {
   if (room.phase === 'playing') return room.turnSeat;
+  if (room.phase === 'landlordAssignment') {
+    // 两张地主标记牌落在同一名真人身上时，由托管直接选择“保留全部名额（独龙）”。
+    const seat = room.pendingAssignmentSeat;
+    return seat !== null && seat !== undefined && room.autoPlaySeats.has(seat) ? seat : null;
+  }
   if (room.phase === 'landlordCardSelection') {
     return room.landlordSeats.find((seat) => (
       pendingGroupPicks(room, seat) > 0
@@ -1923,7 +1928,14 @@ function scheduleAutoPlay(room) {
   if (!autoPlayPhaseAllowed(room, player) || !player.connected) return;
 
   let preview = null;
-  if (room.phase === 'landlordCardSelection') {
+  if (room.phase === 'landlordAssignment') {
+    preview = {
+      seat,
+      action: 'keepLandlordAssignment',
+      cards: [],
+      label: '自己保留全部地主名额（独龙）',
+    };
+  } else if (room.phase === 'landlordCardSelection') {
     let group = null;
     const plannedGroupId = room.landlordGroupPlan
       ? Object.keys(room.landlordGroupPlan).find((groupId) => (
@@ -2006,7 +2018,14 @@ function scheduleAutoPlay(room) {
       return;
     }
 
-    if (currentPreview.action === 'claimGroup') {
+    if (currentPreview.action === 'keepLandlordAssignment') {
+      if (room.phase !== 'landlordAssignment' || room.pendingAssignmentSeat !== seat) {
+        broadcast(room);
+        return;
+      }
+      pushHistory(room, `${seatPlayerName(room, seat)} 通过 AI 托管自己保留全部地主名额（独龙）`);
+      beginLandlordCardSelection(room);
+    } else if (currentPreview.action === 'claimGroup') {
       if (room.phase !== 'landlordCardSelection') {
         broadcast(room);
         return;
@@ -3155,6 +3174,8 @@ if (require.main === module) {
 
 module.exports = {
   GAME_MODES,
+  AUTO_PLAY_PHASES,
+  autoPlaySeatForPhase,
   getModeConfig,
   victoryNeeds,
   normalizeTestConfig,
