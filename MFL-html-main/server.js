@@ -60,8 +60,12 @@ const GAME_MODES = {
     deckCount: 3,
     landlordSlots: 2,
     // 正式标准局面：农民 26 张、2 组地主牌各 3 张（地主 29 张）。
+    // 采用已验收的 6 人平衡方案 A：地主需 2 个名额；普通农民 3 人、独龙农民 4 人出完。
     farmerHandCount: 26,
     landlordGroupSize: 3,
+    landlordWinNeed: 2,
+    farmerWinNormal: 3,
+    farmerWinDragon: 4,
     markerFlow: true,
   },
   twelve6: {
@@ -1615,9 +1619,16 @@ function victoryNeeds(mode, totalMarkers, farmerCount) {
   const landlordWinNeed = Number.isFinite(mode.landlordWinNeed) && mode.landlordWinNeed > 0
     ? mode.landlordWinNeed
     : Math.ceil(totalMarkers / 2);
-  const farmerWinNeed = Number.isFinite(mode.farmerWinNeed) && mode.farmerWinNeed > 0
-    ? mode.farmerWinNeed
-    : Math.ceil(farmerCount / 2);
+  let farmerWinNeed;
+  if (Number.isFinite(mode.farmerWinNeed) && mode.farmerWinNeed > 0) {
+    farmerWinNeed = mode.farmerWinNeed;
+  } else if (Number.isFinite(mode.farmerWinNormal) || Number.isFinite(mode.farmerWinDragon)) {
+    // 6 人平衡方案 A：普通 4 农民需 3 人；独龙 5 农民需 4 人。
+    const dragon = farmerCount >= mode.playerCount - 1;
+    farmerWinNeed = dragon ? mode.farmerWinDragon : mode.farmerWinNormal;
+  } else {
+    farmerWinNeed = Math.ceil(farmerCount / 2);
+  }
   return { landlordWinNeed, farmerWinNeed };
 }
 

@@ -144,9 +144,15 @@ function dealMode(seed = Date.now(), modeId = 'six3') {
   const landlordWinNeed = Number.isFinite(mode.landlordWinNeed)
     ? mode.landlordWinNeed
     : Math.ceil(landlordMarkerTotal / 2);
-  const farmerWinNeed = Number.isFinite(mode.farmerWinNeed)
-    ? mode.farmerWinNeed
-    : Math.ceil(farmerCount / 2);
+  let farmerWinNeed;
+  if (Number.isFinite(mode.farmerWinNeed)) {
+    farmerWinNeed = mode.farmerWinNeed;
+  } else if (Number.isFinite(mode.farmerWinNormal) || Number.isFinite(mode.farmerWinDragon)) {
+    const dragon = farmerCount >= mode.playerCount - 1;
+    farmerWinNeed = dragon ? mode.farmerWinDragon : mode.farmerWinNormal;
+  } else {
+    farmerWinNeed = Math.ceil(farmerCount / 2);
+  }
 
   // 首家：地主到下一地主之间农民数最多者；并列随机。
   const gaps = landlordSeats.map((fromSeat) => {
