@@ -2248,8 +2248,38 @@ body {
 }
 
 .autoplay-controls {
-  min-height: 38px;
+  min-height: 0;
+  height: 0;
   justify-content: flex-end;
+}
+
+#autoplayBar {
+  position: absolute;
+  left: calc(var(--hand-side-left) + var(--hand-side-width) + 6px);
+  top: 6px;
+  z-index: 6;
+  width: var(--hand-autoplay-width);
+  height: 148px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow: hidden;
+}
+
+#autoplayBar .autoplay-cards {
+  width: 100%;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+
+#autoplayBar .autoplay-actions {
+  width: 100%;
+  margin-left: 0;
+  margin-top: auto;
+  justify-content: space-between;
 }
 
 .autoplay-bar {
@@ -2257,7 +2287,13 @@ body {
 }
 
 /* ---- 手牌检视 / AI 推荐 / 12 人计分双栏 ---- */
-.hand-area { position: relative; padding-top: 0; }
+.hand-area {
+  --hand-side-left: 118px;
+  --hand-side-width: min(190px, 21vw);
+  --hand-autoplay-width: min(220px, 20vw);
+  position: relative;
+  padding-top: 0;
+}
 
 /* 手牌区左侧信息列：标题、托管/推荐开关、已选牌提示自上而下排列。 */
 .hand-head > :first-child {
@@ -2303,8 +2339,8 @@ body {
 }
 
 .hand-recommend {
-  left: 118px;
-  width: min(190px, 21vw);
+  left: var(--hand-side-left);
+  width: var(--hand-side-width);
 }
 
 .hand-inspect {
@@ -2406,6 +2442,11 @@ body {
 }
 
 @media (max-width: 1000px) {
+  .hand-area {
+    --hand-side-width: min(180px, 42vw);
+    --hand-autoplay-width: min(220px, 28vw);
+  }
+
   .hand-recommend,
   .hand-inspect {
     width: min(180px, 42vw);
