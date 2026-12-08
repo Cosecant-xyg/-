@@ -41,11 +41,27 @@ function chooseUniversalAction(observation, legalMoves, model, options = {}) {
     action: 'play',
     move,
     heuristic: heuristicQuality ? heuristicQuality[index] : 0.5,
+    heuristicChosen: Boolean(
+      options.heuristicAction
+      && options.heuristicAction.action === 'play'
+      && options.heuristicAction.move
+      && options.heuristicAction.move.cards.length === move.cards.length
+      && options.heuristicAction.move.cards.every((card, cardIndex) => (
+        card.id === move.cards[cardIndex].id
+      )),
+    ),
   }));
-  if (observation.currentCombo) candidates.push({ action: 'pass', heuristic: passQuality });
+  if (observation.currentCombo) {
+    candidates.push({
+      action: 'pass',
+      heuristic: passQuality,
+      heuristicChosen: Boolean(options.heuristicAction && options.heuristicAction.action === 'pass'),
+    });
+  }
   const roleWeight = options.heuristicWeights && options.heuristicWeights[observation.role] !== undefined
     ? options.heuristicWeights[observation.role]
     : (options.heuristicWeight || 0);
+  const chosenWeight = options.heuristicActionWeight || 0;
   let best = null;
   let bestValue = -Infinity;
   for (const candidate of candidates) {
@@ -54,7 +70,8 @@ function chooseUniversalAction(observation, legalMoves, model, options = {}) {
     const prediction = predict(model, features, observation.role);
     const value = prediction.win
       + (options.scoreWeight || 0.05) * prediction.score
-      + roleWeight * candidate.heuristic;
+      + roleWeight * candidate.heuristic
+      + (candidate.heuristicChosen ? chosenWeight : 0);
     if (value > bestValue + 1e-9) {
       bestValue = value;
       best = { ...candidate, value };
