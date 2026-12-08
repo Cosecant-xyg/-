@@ -141,6 +141,10 @@ function renderScoreboardModal(room) {
   const roundHead = document.createElement('th');
   roundHead.textContent = '局';
   headRow.appendChild(roundHead);
+  const totalHead = document.createElement('th');
+  totalHead.textContent = '本局总分';
+  totalHead.title = '该局结算时的本局总分';
+  headRow.appendChild(totalHead);
   for (const player of players) {
     const th = document.createElement('th');
     th.textContent = player.name;
@@ -157,6 +161,11 @@ function renderScoreboardModal(room) {
     roundCell.className = 'scoreboard-round';
     roundCell.textContent = `第 ${archive.round} 局`;
     tr.appendChild(roundCell);
+    const poolCell = document.createElement('td');
+    poolCell.className = 'scoreboard-pool';
+    const pool = archive.settlement?.poolScore ?? archive.settlement?.unitScore;
+    poolCell.textContent = typeof pool === 'number' ? formatScore(pool) : '—';
+    tr.appendChild(poolCell);
     for (const player of players) {
       const td = document.createElement('td');
       const delta = archiveDeltaFor(archive, player);
