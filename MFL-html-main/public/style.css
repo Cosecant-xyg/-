@@ -2395,8 +2395,14 @@ body {
 
 .score-board.two-columns {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(6, auto);
+  grid-template-rows: repeat(6, minmax(0, 1fr));
   grid-auto-flow: column;
+  align-content: stretch;
+  overflow-y: hidden;
+}
+
+.score-board.two-columns .score-item {
+  min-height: 0;
 }
 
 @media (max-width: 1000px) {
