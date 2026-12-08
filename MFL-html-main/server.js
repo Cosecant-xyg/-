@@ -69,8 +69,10 @@ const GAME_MODES = {
     playerCount: 12,
     deckCount: 6,
     landlordSlots: 4,
-    farmerHandCount: 25,
-    landlordGroupSize: 6,
+    // 平衡性调整：农民 25→26 张，4 组地主牌 6→3 张（地主 29 张）。
+    // 324 张 = 12×26 + 4×3；地主/农民胜利条件保持默认 2 个名额 / 4 人。
+    farmerHandCount: 26,
+    landlordGroupSize: 3,
     markerFlow: true,
   },
   six2: {

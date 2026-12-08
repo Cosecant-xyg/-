@@ -31,14 +31,14 @@ const six3 = getModeConfig('six3');
 assert.deepEqual(victoryNeeds(six3, 2, 4), { landlordWinNeed: 1, farmerWinNeed: 2 });
 assert.deepEqual(victoryNeeds(six3, 2, 5), { landlordWinNeed: 1, farmerWinNeed: 3 });
 
-// 12 人局：12 人 / 6 副 / 4 地主；25 张农民手牌，4 组各 6 张
+// 12 人局：12 人 / 6 副 / 4 地主；26 张农民手牌，4 组各 3 张
 const twelve6 = getModeConfig('twelve6');
 assert.equal(twelve6.playerCount, 12);
 assert.equal(twelve6.deckCount, 6);
 assert.equal(twelve6.landlordSlots, 4);
-assert.equal(twelve6.farmerHandCount, 25);
-assert.equal(twelve6.landlordGroupSize, 6);
-assert.equal(landlordGroupSizeFor(twelve6, 25), 6);
+assert.equal(twelve6.farmerHandCount, 26);
+assert.equal(twelve6.landlordGroupSize, 3);
+assert.equal(landlordGroupSizeFor(twelve6, 26), 3);
 assert.deepEqual(victoryNeeds(twelve6, 4, 8), { landlordWinNeed: 2, farmerWinNeed: 4 });
 
 // 未知模式仍回退经典 3 人

@@ -155,7 +155,7 @@ function updateModeHint() {
     return;
   }
   if (isTwelve) {
-    modeHint.textContent = '12 人局：6 副牌、4 地主；农民 25 张、每组地主牌 6 张；地主 2 个名额 / 农民 4 人出完；AI 复用现有 6 人策略。';
+    modeHint.textContent = '12 人局：6 副牌、4 地主；农民 26 张、每组地主牌 3 张（地主 29 张）；地主 2 个名额 / 农民 4 人出完；AI 复用现有 6 人策略。';
     modeHint.classList.remove('hidden');
     return;
   }
