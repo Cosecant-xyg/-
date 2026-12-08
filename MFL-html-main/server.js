@@ -59,8 +59,13 @@ const GAME_MODES = {
     playerCount: 6,
     deckCount: 3,
     landlordSlots: 2,
-    farmerHandCount: 25,
-    landlordGroupSize: 6,
+    // 正式标准局面：农民 26 张、2 组地主牌各 3 张（地主 29 张）。
+    // 采用已验收的 6 人平衡方案 A：地主需 2 个名额；普通农民 3 人、独龙农民 4 人出完。
+    farmerHandCount: 26,
+    landlordGroupSize: 3,
+    landlordWinNeed: 2,
+    farmerWinNormal: 3,
+    farmerWinDragon: 4,
     markerFlow: true,
   },
   twelve6: {
@@ -69,8 +74,10 @@ const GAME_MODES = {
     playerCount: 12,
     deckCount: 6,
     landlordSlots: 4,
-    farmerHandCount: 25,
-    landlordGroupSize: 6,
+    // 平衡性调整：农民 25→26 张，4 组地主牌 6→3 张（地主 29 张）。
+    // 324 张 = 12×26 + 4×3；地主/农民胜利条件保持默认 2 个名额 / 4 人。
+    farmerHandCount: 26,
+    landlordGroupSize: 3,
     markerFlow: true,
   },
   six2: {
@@ -82,20 +89,6 @@ const GAME_MODES = {
     farmerHandCount: 17,
     landlordGroupSize: 3,
     markerFlow: true,
-  },
-  six3balance: {
-    id: 'six3balance',
-    name: '6人·3副·2地主（平衡性调整）',
-    playerCount: 6,
-    deckCount: 3,
-    landlordSlots: 2,
-    // 平衡性调整：农民由 25 张增加到 26 张，每组地主牌相应从 6 张减到 3 张。
-    farmerHandCount: 26,
-    landlordGroupSize: 3,
-    markerFlow: true,
-    // 平衡性调整只改农民手牌与地主牌组大小；地主胜利条件保持标准规则
-    // （已出完名额和 >= ceil(总名额/2)，2 个名额时为 1）。
-    balance: true,
   },
   six3test: {
     id: 'six3test',
@@ -1626,9 +1619,16 @@ function victoryNeeds(mode, totalMarkers, farmerCount) {
   const landlordWinNeed = Number.isFinite(mode.landlordWinNeed) && mode.landlordWinNeed > 0
     ? mode.landlordWinNeed
     : Math.ceil(totalMarkers / 2);
-  const farmerWinNeed = Number.isFinite(mode.farmerWinNeed) && mode.farmerWinNeed > 0
-    ? mode.farmerWinNeed
-    : Math.ceil(farmerCount / 2);
+  let farmerWinNeed;
+  if (Number.isFinite(mode.farmerWinNeed) && mode.farmerWinNeed > 0) {
+    farmerWinNeed = mode.farmerWinNeed;
+  } else if (Number.isFinite(mode.farmerWinNormal) || Number.isFinite(mode.farmerWinDragon)) {
+    // 6 人平衡方案 A：普通 4 农民需 3 人；独龙 5 农民需 4 人。
+    const dragon = farmerCount >= mode.playerCount - 1;
+    farmerWinNeed = dragon ? mode.farmerWinDragon : mode.farmerWinNormal;
+  } else {
+    farmerWinNeed = Math.ceil(farmerCount / 2);
+  }
   return { landlordWinNeed, farmerWinNeed };
 }
 

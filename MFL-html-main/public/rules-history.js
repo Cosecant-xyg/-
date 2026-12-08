@@ -15,7 +15,6 @@ function renderRules() {
     ? (54 * deckCount - playerCount * farmerHand) / landlordSlots
     : (mode?.landlordGroupSize || '-');
   const totalCards = deckCount !== '-' ? deckCount * 54 : '-';
-  const balance = Boolean(mode?.balance);
   const configLines = [
     `人数：<b>${playerCount}</b> 人`,
     `牌副数：<b>${deckCount}</b> 副（${totalCards} 张）`,
@@ -25,9 +24,6 @@ function renderRules() {
     `地主手牌 = 农民手牌 + 拿到的地主牌`,
     `当前模式：${escapeHtml(mode?.name || '等待加入房间')}`,
   ];
-  if (balance) {
-    configLines.push('平衡性调整：农民 26 张；地主胜利条件与标准模式相同（2 个名额时出完 1 个即胜）；农民 2 人（独龙局 3 人）出完；地主牌选组前可见。');
-  }
   if (testMode && testConfig) {
     const farmerWin = testConfig.farmerWinNeed === 'auto' ? '自动（普通 2 / 独龙 3）' : `固定 ${testConfig.farmerWinNeed} 人`;
     configLines.push(`测试模式当前设置：地主需 <b>${testConfig.landlordWinNeed}</b> 个名额；农民需 <b>${farmerWin}</b>；地主牌<b>${testConfig.landlordCardsVisible ? '可见' : '隐藏（盲选）'}</b>。`);

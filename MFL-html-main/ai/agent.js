@@ -82,8 +82,8 @@ function buildObservation(room, seat) {
     modeId: room.modeId || room.mode?.id || 'six3',
     playerCount: room.seats.length,
     deckCount: room.mode?.deckCount || 3,
-    farmerHandCount: room.mode?.farmerHandCount || 25,
-    landlordGroupSize: room.mode?.landlordGroupSize || 6,
+    farmerHandCount: room.mode?.farmerHandCount || 26,
+    landlordGroupSize: room.mode?.landlordGroupSize || 3,
     landlordGroupCount: room.landlordGroups?.length || room.mode?.landlordSlots || 2,
     hand: hand.map((card) => ({
       id: card.id,

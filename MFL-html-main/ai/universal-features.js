@@ -49,8 +49,8 @@ function stateContext(observation) {
   const modePlayerCount = Math.max(1, observation.playerCount || players.length || 6);
   const deckCount = Math.max(1, observation.deckCount || 3);
   const ent = (players[seat] && players[seat].entitlement) || 0;
-  const farmerHand = observation.farmerHandCount || 25;
-  const groupSize = observation.landlordGroupSize || 6;
+  const farmerHand = observation.farmerHandCount || 26;
+  const groupSize = observation.landlordGroupSize || 3;
   const maxHand = Math.max(1, farmerHand + groupSize * Math.max(1, ent));
   const features = handFeatures(hand);
   const role = observation.role || ((observation.landlordSeats || []).includes(seat) ? 'landlord' : 'farmer');

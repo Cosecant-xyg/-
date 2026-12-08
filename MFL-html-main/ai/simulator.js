@@ -58,7 +58,7 @@ function groupSizesFor(mode) {
 
 // 每个地主按自己的手牌，从剩余组里挑让手牌最整齐的组合。
 // 兼容 1 人独龙、2 人各 1 组、4 人各 1 组，以及未来一人多组的情况。
-function chooseGroups(state, groups, landlordSeats, entitlements) {
+function chooseGroups(state, groups, landlordSeats, entitlements, visible = true) {
   const claimed = new Map();
   const remaining = groups.map((_, index) => index);
   for (const seat of landlordSeats) {
@@ -67,12 +67,15 @@ function chooseGroups(state, groups, landlordSeats, entitlements) {
     for (let pick = 0; pick < picks && remaining.length; pick += 1) {
       let bestIndex = -1;
       let bestMoves = Infinity;
-      for (const groupIndex of remaining) {
-        const candidate = state.hands[seat].concat(chosen, groups[groupIndex]);
-        const moves = handFeatures(candidate).moves;
-        if (moves < bestMoves) {
-          bestMoves = moves;
-          bestIndex = groupIndex;
+      // 隐藏地主牌时不能按牌面优化，模拟里按剩余顺序随机拿。
+      if (visible) {
+        for (const groupIndex of remaining) {
+          const candidate = state.hands[seat].concat(chosen, groups[groupIndex]);
+          const moves = handFeatures(candidate).moves;
+          if (moves < bestMoves) {
+            bestMoves = moves;
+            bestIndex = groupIndex;
+          }
         }
       }
       if (bestIndex === -1) bestIndex = remaining[0];
@@ -126,7 +129,9 @@ function dealMode(seed = Date.now(), modeId = 'six3') {
     .map((count, seat) => (count > 0 ? seat : -1))
     .filter((seat) => seat >= 0);
   const entitlements = markerCounts.slice();
-  const claimed = chooseGroups({ hands }, groups, landlordSeats, entitlements);
+  const claimed = chooseGroups(
+    { hands }, groups, landlordSeats, entitlements, mode.landlordCardsVisible !== false,
+  );
   for (const seat of landlordSeats) {
     hands[seat] = sortCards(hands[seat].concat(claimed.get(seat) || []));
   }
@@ -139,9 +144,15 @@ function dealMode(seed = Date.now(), modeId = 'six3') {
   const landlordWinNeed = Number.isFinite(mode.landlordWinNeed)
     ? mode.landlordWinNeed
     : Math.ceil(landlordMarkerTotal / 2);
-  const farmerWinNeed = Number.isFinite(mode.farmerWinNeed)
-    ? mode.farmerWinNeed
-    : Math.ceil(farmerCount / 2);
+  let farmerWinNeed;
+  if (Number.isFinite(mode.farmerWinNeed)) {
+    farmerWinNeed = mode.farmerWinNeed;
+  } else if (Number.isFinite(mode.farmerWinNormal) || Number.isFinite(mode.farmerWinDragon)) {
+    const dragon = farmerCount >= mode.playerCount - 1;
+    farmerWinNeed = dragon ? mode.farmerWinDragon : mode.farmerWinNormal;
+  } else {
+    farmerWinNeed = Math.ceil(farmerCount / 2);
+  }
 
   // 首家：地主到下一地主之间农民数最多者；并列随机。
   const gaps = landlordSeats.map((fromSeat) => {
@@ -167,6 +178,7 @@ function dealMode(seed = Date.now(), modeId = 'six3') {
     landlordGroupSize: groupSizes[0],
     landlordGroupSizes: groupSizes,
     landlordGroupCount: groupCount,
+    landlordCardsVisible: mode.landlordCardsVisible !== false,
     hands,
     initialHandSizes: hands.map((hand) => hand.length),
     roles,
@@ -214,6 +226,7 @@ function observe(state, seat) {
     farmerHandCount: state.farmerHandCount,
     landlordGroupSize: state.landlordGroupSize,
     landlordGroupCount: state.landlordGroupCount,
+    landlordCardsVisible: state.landlordCardsVisible,
     hand: state.hands[seat].slice(),
     players: state.hands.map((hand, index) => ({
       seat: index,

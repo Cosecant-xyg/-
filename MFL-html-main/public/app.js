@@ -128,7 +128,8 @@ function loadSaved() {
   const savedName = localStorage.getItem('ddz_name') || '';
   const savedRoom = queryRoom || localStorage.getItem('ddz_room') || '';
   const savedPlayerId = localStorage.getItem('ddz_playerId') || '';
-  const savedMode = localStorage.getItem('ddz_mode') || 'classic3';
+  let savedMode = localStorage.getItem('ddz_mode') || 'classic3';
+  if (savedMode === 'six3balance') savedMode = 'six3';
   const savedDebug = localStorage.getItem('ddz_debug') === '1';
   const savedTestMode = localStorage.getItem('ddz_testmode') === '1';
   if (savedName) nameInput.value = savedName;
@@ -155,12 +156,11 @@ function updateModeHint() {
     return;
   }
   if (isTwelve) {
-    modeHint.textContent = '12 人局：6 副牌、4 地主；农民 25 张、每组地主牌 6 张；地主 2 个名额 / 农民 4 人出完；AI 复用现有 6 人策略。';
+    modeHint.textContent = '12 人局：6 副牌、4 地主；农民 26 张、每组地主牌 3 张（地主 29 张）；地主 2 个名额 / 农民 4 人出完；AI 复用现有 6 人策略。';
     modeHint.classList.remove('hidden');
     return;
   }
-  const isBalance = modeInput.value === 'six3balance';
-  if (modeHint) modeHint.classList.toggle('hidden', !isBalance);
+  if (modeHint) modeHint.classList.add('hidden');
 }
 
 function setStatus(text) {
@@ -1051,7 +1051,6 @@ function saveHistory() {
   const events = currentRoundEvents(room);
   const mode = room.mode
     ? `${room.mode.playerCount} 人 · ${room.mode.deckCount} 副 · ${room.mode.landlordSlots} 地主`
-      + `${room.mode.balance ? '（平衡性调整）' : ''}`
       + `${room.mode.testMode
         ? `（测试模式：手牌${room.mode.farmerHandCount}/地主${room.roundSettings?.landlordWinNeed ?? room.testConfig?.landlordWinNeed ?? 1}`
           + `/农民${room.farmerWinNeed ?? room.testConfig?.farmerWinNeed ?? 'auto'}`
