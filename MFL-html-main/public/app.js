@@ -1312,7 +1312,7 @@ function renderRecommendation(room, force = false) {
   if (!recommendToggle || !handRecommend) return;
   const inRoom = room && room.viewerSeat >= 0;
   recommendToggle.classList.toggle('hidden', !inRoom);
-  recommendToggle.textContent = state.recommendEnabled ? 'AI推荐：开' : 'AI推荐：关';
+  recommendToggle.textContent = state.recommendEnabled ? 'AI建议：开' : 'AI建议：关';
   recommendToggle.classList.toggle('selected', state.recommendEnabled);
   if (!inRoom || !state.recommendEnabled) {
     handRecommend.classList.add('hidden');

@@ -244,14 +244,21 @@ button:disabled {
   line-height: 1.5;
 }
 
-.mode-label-row {
+.mode-select-row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.mode-select-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
 }
 
 .mode-meta {
+  flex: 0 0 auto;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
@@ -2237,7 +2244,7 @@ body {
 
 /* ---- AI 托管条固定占位，避免手牌区上移 ---- */
 .hand-head {
-  min-height: 124px;
+  min-height: 146px;
 }
 
 .autoplay-controls {
@@ -2252,11 +2259,42 @@ body {
 /* ---- 手牌检视 / AI 推荐 / 12 人计分双栏 ---- */
 .hand-area { position: relative; padding-top: 0; }
 
+/* 手牌区左侧信息列：标题、托管/推荐开关、已选牌提示自上而下排列。 */
+.hand-head > :first-child {
+  position: absolute;
+  left: 10px;
+  top: 0;
+  z-index: 8;
+  width: 100px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.hand-head .hand-title-line {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.hand-head .hand-title-line .small-btn {
+  padding: 2px 5px;
+  font-size: 10px;
+}
+
+.hand-head .subtle {
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .hand-recommend,
 .hand-inspect {
   position: absolute;
   z-index: 6;
-  height: 140px;
+  top: 0;
+  height: 132px;
   padding: 6px 8px;
   border: 1px solid rgba(239, 195, 95, 0.45);
   border-radius: var(--radius);
@@ -2265,14 +2303,12 @@ body {
 }
 
 .hand-recommend {
-  left: 10px;
-  top: 8px;
+  left: 118px;
   width: min(190px, 21vw);
 }
 
 .hand-inspect {
   right: 10px;
-  top: 8px;
   width: min(230px, 25vw);
 }
 

@@ -40,16 +40,16 @@
             <input id="roomInput" maxlength="8" placeholder="留空自动创建" />
           </label>
           <label class="field">
-            <span class="mode-label-row">
-              <span>游戏模式（创建时生效）</span>
+            <span>游戏模式（创建时生效）</span>
+            <span class="mode-select-row">
+              <select id="modeInput">
+                <option value="classic3">3人局</option>
+                <option value="five2">5人局</option>
+                <option value="six3">6人局</option>
+                <option value="twelve6">12人局</option>
+              </select>
               <span class="mode-meta" id="modeMeta"></span>
             </span>
-            <select id="modeInput">
-              <option value="classic3">3人局</option>
-              <option value="five2">5人局</option>
-              <option value="six3">6人局</option>
-              <option value="twelve6">12人局</option>
-            </select>
             <span class="mode-hint hidden" id="modeHint"></span>
           </label>
           <label class="field check-field">
@@ -157,7 +157,7 @@
             <div class="hand-title-line">
               <div class="section-title">我的手牌</div>
               <button class="small-btn hidden" id="autoPlayToggle" type="button">AI托管：关</button>
-              <button class="small-btn hidden" id="recommendToggle" type="button">AI推荐：关</button>
+              <button class="small-btn hidden" id="recommendToggle" type="button">AI建议：关</button>
               <button class="small-btn hidden" id="keepAutoPlayToggle" type="button">保持托管：关</button>
               <button class="small-btn hidden" id="seatSwitchBtn" type="button">换座</button>
             </div>
@@ -187,7 +187,7 @@
         </div>
         <div class="hand" id="hand"></div>
         <div class="hand-recommend hidden" id="handRecommend" aria-live="polite">
-          <div class="hand-side-title">AI 推荐</div>
+          <div class="hand-side-title">AI 建议</div>
           <div class="hand-recommend-body" id="handRecommendBody"></div>
         </div>
         <div class="hand-inspect hidden" id="handInspect">
