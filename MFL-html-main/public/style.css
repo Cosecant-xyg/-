@@ -244,6 +244,20 @@ button:disabled {
   line-height: 1.5;
 }
 
+.mode-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mode-meta {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .test-config {
   border: 1px solid rgba(239, 195, 95, 0.35);
   border-radius: var(--radius);
@@ -2236,12 +2250,13 @@ body {
 }
 
 /* ---- 手牌检视 / AI 推荐 / 12 人计分双栏 ---- */
-.hand-area { position: relative; }
+.hand-area { position: relative; padding-top: 0; }
 
 .hand-recommend,
 .hand-inspect {
   position: absolute;
   z-index: 6;
+  height: 140px;
   padding: 6px 8px;
   border: 1px solid rgba(239, 195, 95, 0.45);
   border-radius: var(--radius);
@@ -2251,14 +2266,13 @@ body {
 
 .hand-recommend {
   left: 10px;
-  bottom: 10px;
+  top: 8px;
   width: min(190px, 21vw);
 }
 
 .hand-inspect {
   right: 10px;
   top: 8px;
-  bottom: auto;
   width: min(230px, 25vw);
 }
 

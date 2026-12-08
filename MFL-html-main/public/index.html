@@ -40,13 +40,15 @@
             <input id="roomInput" maxlength="8" placeholder="留空自动创建" />
           </label>
           <label class="field">
-            <span>游戏模式（创建时生效）</span>
+            <span class="mode-label-row">
+              <span>游戏模式（创建时生效）</span>
+              <span class="mode-meta" id="modeMeta"></span>
+            </span>
             <select id="modeInput">
-              <option value="classic3">经典 3 人 · 1 副牌</option>
-              <option value="five2">5 人 · 2 副牌 · 2 地主</option>
-              <option value="six3">6 人 · 3 副牌 · 2 地主（平衡标准）</option>
-              <option value="twelve6">12 人 · 6 副牌 · 4 地主</option>
-              <option value="six2">6 人 · 2 副牌 · 2 地主</option>
+              <option value="classic3">3人局</option>
+              <option value="five2">5人局</option>
+              <option value="six3">6人局</option>
+              <option value="twelve6">12人局</option>
             </select>
             <span class="mode-hint hidden" id="modeHint"></span>
           </label>

@@ -46,6 +46,7 @@ const roomInput = $('roomInput');
 const nameInput = $('nameInput');
 const modeInput = $('modeInput');
 const modeHint = $('modeHint');
+const modeMeta = $('modeMeta');
 const testModeInput = $('testModeInput');
 const debugInput = $('debugInput');
 const joinScreen = $('joinScreen');
@@ -137,7 +138,7 @@ function loadSaved() {
   const savedRoom = queryRoom || localStorage.getItem('ddz_room') || '';
   const savedPlayerId = localStorage.getItem('ddz_playerId') || '';
   let savedMode = localStorage.getItem('ddz_mode') || 'classic3';
-  if (savedMode === 'six3balance') savedMode = 'six3';
+  if (savedMode === 'six3balance' || savedMode === 'six2') savedMode = 'six3';
   const savedDebug = localStorage.getItem('ddz_debug') === '1';
   const savedTestMode = localStorage.getItem('ddz_testmode') === '1';
   state.recommendEnabled = localStorage.getItem('ddz_recommend') === '1';
@@ -152,6 +153,13 @@ function loadSaved() {
   state.roomCode = savedRoom;
 }
 
+const MODE_META = {
+  classic3: '1 副牌 · 1 地主',
+  five2: '2 副牌 · 2 地主',
+  six3: '3 副牌 · 2 地主',
+  twelve6: '6 副牌 · 4 地主',
+};
+
 function updateModeHint() {
   const isTwelve = modeInput.value === 'twelve6';
   if (testModeInput) {
@@ -160,17 +168,16 @@ function updateModeHint() {
   }
   const testMode = Boolean(testModeInput && testModeInput.checked);
   modeInput.disabled = testMode || Boolean(state.room);
-  if (testMode) {
-    modeHint.textContent = '测试模式：固定 6 人 · 3 副 · 2 地主；创建后不可退出；每局开始前主机可调整农民手牌、地主/农民胜利条件、地主牌是否可见。';
-    modeHint.classList.remove('hidden');
-    return;
+  if (modeMeta) {
+    modeMeta.textContent = testMode
+      ? '3 副牌 · 2 地主'
+      : (MODE_META[modeInput.value] || '');
   }
-  if (isTwelve) {
-    modeHint.textContent = '12 人局：6 副牌、4 地主；农民 26 张、每组地主牌 3 张（地主 29 张）；地主 2 个名额 / 农民 4 人出完；AI 复用现有 6 人策略。';
-    modeHint.classList.remove('hidden');
-    return;
+  // 模式详情统一放到“游戏模式”右侧，不再在下方显示绿色提示。
+  if (modeHint) {
+    modeHint.textContent = '';
+    modeHint.classList.add('hidden');
   }
-  if (modeHint) modeHint.classList.add('hidden');
 }
 
 function setStatus(text) {
@@ -1216,13 +1223,19 @@ function renderAutoPlay(room) {
 
 function recommendationSignature(room) {
   const hand = (room.yourHand || []).map((card) => card.id).join(',');
+  const groups = (room.landlordGroups || []).map((group) => `${group.id}:${group.claimedBy}`).join(',');
+  const me = room.players?.[room.viewerSeat];
   return [
+    room.phase,
     room.round,
     room.turnSeat,
     room.viewerSeat,
     (room.history || []).length,
     room.currentCombo?.key || '',
     hand,
+    me?.pendingGroupPicks || 0,
+    groups,
+    (room.firstPlayerCandidates || []).join(','),
   ].join(':');
 }
 
@@ -1241,6 +1254,13 @@ function renderRecommendationBody() {
     const label = document.createElement('span');
     label.className = 'hand-recommend-label';
     label.textContent = '建议：不要（过牌）';
+    handRecommendBody.appendChild(label);
+    return;
+  }
+  if (recommendation.action === 'firstPlayer') {
+    const label = document.createElement('span');
+    label.className = 'hand-recommend-label';
+    label.textContent = `建议：${recommendation.label || '由候选地主先出'}`;
     handRecommendBody.appendChild(label);
     return;
   }
@@ -1302,9 +1322,16 @@ function renderRecommendation(room, force = false) {
     return;
   }
   handRecommend.classList.remove('hidden');
+  const me = room.players?.[room.viewerSeat];
+  const canPickGroup = room.phase === 'landlordCardSelection' && (me?.pendingGroupPicks || 0) > 0;
+  const canPickFirst = room.phase === 'firstPlayerSelection'
+    && (room.landlordSeats || []).includes(room.viewerSeat);
   const yourTurn = room.phase === 'playing' && room.turnSeat === room.viewerSeat;
-  if (!yourTurn) {
-    handRecommendBody.innerHTML = '<span class="hand-recommend-empty">等待轮到你出牌</span>';
+  if (!canPickGroup && !canPickFirst && !yourTurn) {
+    const waiting = room.phase === 'landlordCardSelection'
+      ? '等待选择地主牌'
+      : (room.phase === 'firstPlayerSelection' ? '等待地主选择首家' : '等待轮到你出牌');
+    handRecommendBody.innerHTML = `<span class="hand-recommend-empty">${waiting}</span>`;
     state.recommendation = null;
     state.recommendLoading = false;
     state.recommendKey = '';
