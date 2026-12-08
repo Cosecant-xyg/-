@@ -95,6 +95,7 @@ function collect({ modes, games, seed, negatives = 2 }) {
           features: decision.chosen,
           win: 1,
           score: win ? 1 : -1,
+          role: decision.role,
           modeId,
         });
         for (const negative of decision.alternatives) {
@@ -102,6 +103,7 @@ function collect({ modes, games, seed, negatives = 2 }) {
             features: negative,
             win: 0,
             score: 0,
+            role: decision.role,
             modeId,
           });
         }
@@ -118,7 +120,7 @@ function evaluateModel(model, samples) {
   let correct = 0;
   let mse = 0;
   for (const sample of samples) {
-    const out = predict(model, sample.features);
+    const out = predict(model, sample.features, sample.role || 'landlord');
     const predicted = out.win >= 0.5 ? 1 : 0;
     if (predicted === sample.win) correct += 1;
     mse += (out.win - sample.win) ** 2;
