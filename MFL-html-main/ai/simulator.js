@@ -1,6 +1,6 @@
 'use strict';
 
-const { createDeck, canBeat, sortCards } = require('../server.js');
+const { createDeck, canBeat, sortCards, getModeConfig } = require('../server.js');
 const { generateMoves } = require('./movegen.js');
 const { handFeatures } = require('./evaluate.js');
 const {
@@ -82,26 +82,32 @@ function chooseGroups(state, groups, landlordSeats, rng) {
   return claimed;
 }
 
-function dealStandard(seed = Date.now()) {
+function dealStandard(seed = Date.now(), modeId = 'six3') {
+  const mode = getModeConfig(modeId);
+  if (mode.playerCount !== PLAYER_COUNT || mode.landlordSlots !== LANDLORD_GROUP_COUNT) {
+    throw new Error(`模拟器不支持模式 ${modeId}`);
+  }
+  const farmerHand = mode.farmerHandCount;
+  const landlordGroupSize = mode.landlordGroupSize;
+  const landlordCardCount = mode.landlordSlots * landlordGroupSize;
   const rng = makeRng(seed);
-  const deck = shuffle(createDeck(3), rng);
-  const landlordCards = deck.slice(0, 12);
-  const rest = deck.slice(12); // 150
-  const groups = [
-    sortCards(landlordCards.slice(0, LANDLORD_GROUP_SIZE)),
-    sortCards(landlordCards.slice(6, 12)),
-  ];
+  const deck = shuffle(createDeck(mode.deckCount), rng);
+  const landlordCards = deck.slice(0, landlordCardCount);
+  const rest = deck.slice(landlordCardCount);
+  const groups = Array.from({ length: mode.landlordSlots }, (_, index) => sortCards(
+    landlordCards.slice(index * landlordGroupSize, (index + 1) * landlordGroupSize),
+  ));
 
   const markerA = Math.floor(rng() * rest.length);
   let markerB = Math.floor(rng() * (rest.length - 1));
   if (markerB >= markerA) markerB += 1;
 
   const hands = Array.from({ length: PLAYER_COUNT }, (_, seat) => (
-    sortCards(rest.slice(seat * FARMER_HAND, (seat + 1) * FARMER_HAND))
+    sortCards(rest.slice(seat * farmerHand, (seat + 1) * farmerHand))
   ));
   const markerCounts = Array(PLAYER_COUNT).fill(0);
-  markerCounts[Math.floor(markerA / FARMER_HAND)] += 1;
-  markerCounts[Math.floor(markerB / FARMER_HAND)] += 1;
+  markerCounts[Math.floor(markerA / farmerHand)] += 1;
+  markerCounts[Math.floor(markerB / farmerHand)] += 1;
 
   const landlordSeats = markerCounts
     .map((count, seat) => (count > 0 ? seat : -1))
@@ -137,7 +143,8 @@ function dealStandard(seed = Date.now()) {
   const state = {
     seed,
     rng,
-    deckCount: 3,
+    modeId: mode.id,
+    deckCount: mode.deckCount,
     hands,
     roles,
     landlordSeats,
@@ -180,6 +187,7 @@ function observe(state, seat) {
   return {
     seat,
     role: state.roles[seat],
+    modeId: state.modeId || 'six3',
     deckCount: state.deckCount || 3,
     hand: state.hands[seat].slice(),
     players: state.hands.map((hand, index) => ({
@@ -314,8 +322,8 @@ function applyPass(state, seat) {
   return true;
 }
 
-function playGame({ seed = Date.now(), policyFor = null, maxTurns = 2000, onDecision = null } = {}) {
-  const state = dealStandard(seed);
+function playGame({ seed = Date.now(), modeId = 'six3', policyFor = null, maxTurns = 2000, onDecision = null } = {}) {
+  const state = dealStandard(seed, modeId);
   const policies = [];
   for (let seat = 0; seat < PLAYER_COUNT; seat += 1) {
     policies[seat] = policyFor ? policyFor(state, seat) : null;

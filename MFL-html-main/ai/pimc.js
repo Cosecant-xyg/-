@@ -54,6 +54,7 @@ function buildWorld(observation, unseen, seed) {
 
   return {
     hands,
+    modeId: observation.modeId || 'six3',
     roles: observation.players.map((player) => player.role),
     landlordSeats: observation.landlordSeats.slice(),
     farmerSeats: observation.farmerSeats.slice(),

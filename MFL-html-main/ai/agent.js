@@ -7,13 +7,19 @@ const { canBeatCurrent } = require('../server.js');
 const { makePolicy } = require('./policy.js');
 const { handFeatures } = require('./evaluate.js');
 
-let policy = null;
+const policies = new Map();
 
-function loadWeights() {
+function loadWeights(modeId = null) {
   try {
     const raw = fs.readFileSync(path.join(__dirname, 'weights.json'), 'utf8');
     const data = JSON.parse(raw);
-    return data.weights || data;
+    const base = data.weights || data;
+    const overrides = modeId && data.modeWeights && data.modeWeights[modeId];
+    if (!overrides) return base;
+    return {
+      landlord: { ...base.landlord, ...(overrides.landlord || {}) },
+      farmer: { ...base.farmer, ...(overrides.farmer || {}) },
+    };
   } catch (error) {
     return {};
   }
@@ -29,9 +35,11 @@ function loadValueModel() {
   }
 }
 
-function getPolicy() {
-  if (!policy) policy = makePolicy(loadWeights(), loadValueModel());
-  return policy;
+function getPolicy(modeId = 'six3') {
+  if (!policies.has(modeId)) {
+    policies.set(modeId, makePolicy(loadWeights(modeId), loadValueModel()));
+  }
+  return policies.get(modeId);
 }
 
 function buildObservation(room, seat) {
@@ -47,7 +55,8 @@ function buildObservation(room, seat) {
   return {
     seat,
     role: roles[seat],
-    deckCount: room.mode?.deckCount || 3,
+    modeId: room.roundMode?.id || room.modeId || 'six3',
+    deckCount: room.roundMode?.deckCount || room.mode?.deckCount || 3,
     hand: hand.map((card) => ({
       id: card.id,
       rank: card.rank,
@@ -89,7 +98,7 @@ function chooseBotAction(room, seat) {
   if (!observation.legalMoves.length) {
     return room.currentCombo ? { action: 'pass' } : null;
   }
-  const action = getPolicy().chooseAction(observation, Math.random);
+  const action = getPolicy(observation.modeId).chooseAction(observation, Math.random);
   if (action.action === 'play' && action.move) {
     return action;
   }
