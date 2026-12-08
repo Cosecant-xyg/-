@@ -18,10 +18,6 @@ const state = {
   lastDealRound: 0,
   lastBombSignature: '',
   hasRenderedRoom: false,
-  lastCardClick: {
-    id: '',
-    ts: 0,
-  },
   closingPage: false,
   lastTurnPromptKey: '',
   turnPromptTimer: null,
@@ -30,6 +26,12 @@ const state = {
   autoRestartTicker: null,
   autoPlayDeadline: 0,
   autoPlaySignature: '',
+  recommendEnabled: false,
+  recommendation: null,
+  recommendLoading: false,
+  recommendSeq: 0,
+  recommendKey: '',
+  handInspectEnabled: false,
   debugExpanded: false,
   sideLandlordCollapsed: false,
   historyPage: 0,
@@ -106,6 +108,7 @@ const debugPanel = $('debugPanel');
 const debugHands = $('debugHands');
 const debugToggle = $('debugToggle');
 const autoPlayToggle = $('autoPlayToggle');
+const recommendToggle = $('recommendToggle');
 const keepAutoPlayToggle = $('keepAutoPlayToggle');
 const autoplayBar = $('autoplayBar');
 const autoplayTitle = $('autoplayTitle');
@@ -116,6 +119,11 @@ const dealAnimationLayer = $('dealAnimationLayer');
 const bombAnimationLayer = $('bombAnimationLayer');
 const hand = $('hand');
 const handHint = $('handHint');
+const handRecommend = $('handRecommend');
+const handRecommendBody = $('handRecommendBody');
+const handInspect = $('handInspect');
+const handInspectGrid = $('handInspectGrid');
+const handInspectToggle = $('handInspectToggle');
 const myChatBubble = $('myChatBubble');
 const actionBar = $('actionBar');
 const actionTip = $('actionTip');
@@ -132,6 +140,8 @@ function loadSaved() {
   if (savedMode === 'six3balance') savedMode = 'six3';
   const savedDebug = localStorage.getItem('ddz_debug') === '1';
   const savedTestMode = localStorage.getItem('ddz_testmode') === '1';
+  state.recommendEnabled = localStorage.getItem('ddz_recommend') === '1';
+  state.handInspectEnabled = localStorage.getItem('ddz_inspect') === '1';
   if (savedName) nameInput.value = savedName;
   if (savedRoom) roomInput.value = savedRoom;
   if ([...modeInput.options].some((option) => option.value === savedMode)) modeInput.value = savedMode;
@@ -321,7 +331,6 @@ function resetLocalRoom(message = '已退出房间') {
   resetPreview(false);
   state.lastDealRound = 0;
   state.lastBombSignature = '';
-  state.lastCardClick = { id: '', ts: 0 };
   state.hasRenderedRoom = false;
   state.historyPage = 0;
   rulesModal.classList.add('hidden');
@@ -657,7 +666,10 @@ function playBombAnimation(combo = {}) {
 }
 
 function formatScore(value) {
-  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  const number = Number(value);
+  if (!Number.isFinite(number)) return String(value ?? '');
+  const text = Number.isInteger(number) ? String(number) : String(Number(number.toFixed(2)));
+  return text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 function formatDelta(delta) {
@@ -791,6 +803,7 @@ function renderLandlordCards(room) {
 
 function renderScoreBoard(room) {
   scoreBoard.innerHTML = '';
+  scoreBoard.classList.toggle('two-columns', (room.mode?.playerCount || 0) > 6);
   const activeSeat = activeTurnSeat(room);
   const players = (room.players || [])
     .filter((player) => player && !player.empty)
@@ -1201,6 +1214,148 @@ function renderAutoPlay(room) {
   }
 }
 
+function recommendationSignature(room) {
+  const hand = (room.yourHand || []).map((card) => card.id).join(',');
+  return [
+    room.round,
+    room.turnSeat,
+    room.viewerSeat,
+    (room.history || []).length,
+    room.currentCombo?.key || '',
+    hand,
+  ].join(':');
+}
+
+function renderRecommendationBody() {
+  if (!handRecommendBody) return;
+  handRecommendBody.innerHTML = '';
+  const recommendation = state.recommendation;
+  if (!recommendation) {
+    const empty = document.createElement('span');
+    empty.className = 'hand-recommend-empty';
+    empty.textContent = state.recommendLoading ? '正在计算推荐…' : '暂无建议';
+    handRecommendBody.appendChild(empty);
+    return;
+  }
+  if (recommendation.action === 'pass') {
+    const label = document.createElement('span');
+    label.className = 'hand-recommend-label';
+    label.textContent = '建议：不要（过牌）';
+    handRecommendBody.appendChild(label);
+    return;
+  }
+  for (const card of displaySortedCards(recommendation.cards || [])) {
+    const node = document.createElement('div');
+    node.className = `mini-card ${suitColor(card)}`;
+    node.innerHTML = cardFaceHtml(card, true);
+    handRecommendBody.appendChild(node);
+  }
+  const label = document.createElement('span');
+  label.className = 'hand-recommend-label';
+  label.textContent = `建议：${recommendation.label || recommendation.combo?.label || '出牌'}`;
+  handRecommendBody.appendChild(label);
+}
+
+async function requestRecommendation(room, signature) {
+  const seq = state.recommendSeq + 1;
+  state.recommendSeq = seq;
+  state.recommendation = null;
+  state.recommendLoading = true;
+  renderRecommendationBody();
+  try {
+    const res = await fetch(`${API_BASE}/api/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        roomCode: state.roomCode,
+        playerId: state.playerId,
+        action: 'recommend',
+      }),
+    });
+    if (seq !== state.recommendSeq) return;
+    if (!res.ok) return;
+    const data = await res.json();
+    if (seq !== state.recommendSeq) return;
+    if (state.recommendKey !== signature) return;
+    state.recommendation = data.recommendation || null;
+    state.recommendLoading = false;
+    renderRecommendationBody();
+  } catch (error) {
+    if (seq === state.recommendSeq) {
+      state.recommendLoading = false;
+      renderRecommendationBody();
+    }
+  }
+}
+
+function renderRecommendation(room, force = false) {
+  if (!recommendToggle || !handRecommend) return;
+  const inRoom = room && room.viewerSeat >= 0;
+  recommendToggle.classList.toggle('hidden', !inRoom);
+  recommendToggle.textContent = state.recommendEnabled ? 'AI推荐：开' : 'AI推荐：关';
+  recommendToggle.classList.toggle('selected', state.recommendEnabled);
+  if (!inRoom || !state.recommendEnabled) {
+    handRecommend.classList.add('hidden');
+    state.recommendation = null;
+    state.recommendLoading = false;
+    state.recommendKey = '';
+    return;
+  }
+  handRecommend.classList.remove('hidden');
+  const yourTurn = room.phase === 'playing' && room.turnSeat === room.viewerSeat;
+  if (!yourTurn) {
+    handRecommendBody.innerHTML = '<span class="hand-recommend-empty">等待轮到你出牌</span>';
+    state.recommendation = null;
+    state.recommendLoading = false;
+    state.recommendKey = '';
+    return;
+  }
+  const signature = recommendationSignature(room);
+  if (force || signature !== state.recommendKey) {
+    state.recommendKey = signature;
+    requestRecommendation(room, signature);
+  } else {
+    renderRecommendationBody();
+  }
+}
+
+function renderHandInspect(room) {
+  if (!handInspectToggle || !handInspect) return;
+  const inRoom = Boolean(room && room.viewerSeat >= 0);
+  handInspectToggle.classList.toggle('hidden', !inRoom);
+  handInspectToggle.textContent = state.handInspectEnabled ? '检视手牌：开' : '检视手牌：关';
+  handInspectToggle.classList.toggle('selected', state.handInspectEnabled);
+  handInspect.classList.toggle('hidden', !inRoom || !state.handInspectEnabled);
+  if (!inRoom || !state.handInspectEnabled) return;
+
+  const counts = {};
+  for (const card of room.yourHand || []) counts[card.rank] = (counts[card.rank] || 0) + 1;
+  const columns = [
+    [17, 16, 15, 14, 13],
+    [12, 11, 10, 9, 8],
+    [7, 6, 5, 4, 3],
+  ];
+  handInspectGrid.innerHTML = '';
+  for (const ranks of columns) {
+    const col = document.createElement('div');
+    col.className = 'hand-inspect-col';
+    for (const rank of ranks) {
+      const count = counts[rank] || 0;
+      const row = document.createElement('div');
+      row.className = 'hand-inspect-row';
+      const label = document.createElement('span');
+      label.textContent = rankText(rank);
+      const value = document.createElement('span');
+      const isBomb = rank >= 16 ? count > 1 : count > 4;
+      value.className = `hand-inspect-count${count === 0 ? ' zero' : (isBomb ? ' bomb' : '')}`;
+      value.textContent = `× ${count}`;
+      row.append(label, value);
+      col.appendChild(row);
+    }
+    handInspectGrid.appendChild(col);
+  }
+}
+
 function maybeShowTurnPrompt(room) {
   if (room.yourAutoPlay || room.autoPlayPreview) {
     clearTurnPrompt();
@@ -1214,14 +1369,6 @@ function maybeShowTurnPrompt(room) {
   if (state.lastTurnPromptKey === key) return;
   state.lastTurnPromptKey = key;
   showTurnPrompt();
-}
-
-function canQuickPlaySingle() {
-  const room = state.room;
-  return room
-    && room.phase === 'playing'
-    && room.viewerSeat >= 0
-    && room.turnSeat === room.viewerSeat;
 }
 
 function resetPreview(renderNow = false) {
@@ -1310,15 +1457,6 @@ async function requestPreview() {
 }
 
 function handleHandCardClick(card) {
-  const now = Date.now();
-  const isDoubleClick = state.lastCardClick.id === card.id && now - state.lastCardClick.ts <= 420;
-  if (isDoubleClick && canQuickPlaySingle()) {
-    state.lastCardClick = { id: '', ts: 0 };
-    sendAction('play', { cardIds: [card.id] });
-    return;
-  }
-
-  state.lastCardClick = { id: card.id, ts: now };
   if (state.selectedIds.has(card.id)) {
     state.selectedIds.delete(card.id);
   } else {
@@ -1333,12 +1471,8 @@ function renderHand(cards, animateDeal = false) {
   for (const id of [...state.selectedIds]) {
     if (!handIds.has(id)) state.selectedIds.delete(id);
   }
-  if (state.lastCardClick.id && !handIds.has(state.lastCardClick.id)) {
-    state.lastCardClick = { id: '', ts: 0 };
-  }
   const selectedCount = state.selectedIds.size;
   handHint.textContent = selectedCount > 0 ? `已选择 ${selectedCount} 张` : '未选择牌';
-
   displaySortedCards(cards).forEach((card, index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1792,6 +1926,8 @@ function render() {
   renderDebugHands(room);
   renderAutoPlay(room);
   renderHand(room.yourHand || [], animateDeal);
+  renderRecommendation(room);
+  renderHandInspect(room);
   renderActions(room);
   if (typeof renderRoomAdmin === 'function') renderRoomAdmin(room);
   if (typeof renderScoreboardModal === 'function') renderScoreboardModal(room);
@@ -2053,6 +2189,16 @@ sideLandlordToggle.addEventListener('click', () => {
 autoPlayToggle.addEventListener('click', () => {
   if (!state.room) return;
   sendAction('toggleAutoPlay', { enabled: !state.room.yourAutoPlay });
+});
+recommendToggle.addEventListener('click', () => {
+  state.recommendEnabled = !state.recommendEnabled;
+  localStorage.setItem('ddz_recommend', state.recommendEnabled ? '1' : '0');
+  if (state.room) renderRecommendation(state.room, true);
+});
+handInspectToggle.addEventListener('click', () => {
+  state.handInspectEnabled = !state.handInspectEnabled;
+  localStorage.setItem('ddz_inspect', state.handInspectEnabled ? '1' : '0');
+  if (state.room) renderHandInspect(state.room);
 });
 keepAutoPlayToggle.addEventListener('click', () => {
   if (!state.room) return;
