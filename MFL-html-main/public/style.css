@@ -2257,15 +2257,16 @@ body {
 
 .hand-inspect {
   right: 10px;
-  bottom: 38px;
-  width: min(205px, 23vw);
+  top: 8px;
+  bottom: auto;
+  width: min(230px, 25vw);
 }
 
 .hand-side-title {
   color: var(--accent);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .hand-recommend-body {
@@ -2319,8 +2320,8 @@ body {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px;
-  font-size: 10px;
+  gap: 5px;
+  font-size: 12px;
   line-height: 1.6;
   white-space: nowrap;
 }

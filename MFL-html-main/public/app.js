@@ -1346,7 +1346,7 @@ function renderHandInspect(room) {
       const label = document.createElement('span');
       label.textContent = rankText(rank);
       const value = document.createElement('span');
-      const isBomb = rank >= 16 ? count > 1 : count > 4;
+      const isBomb = rank >= 16 ? count >= 1 : count >= 4;
       value.className = `hand-inspect-count${count === 0 ? ' zero' : (isBomb ? ' bomb' : '')}`;
       value.textContent = `× ${count}`;
       row.append(label, value);
