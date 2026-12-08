@@ -21,8 +21,8 @@ assert.equal(six3.landlordSlots, 2);
 assert.equal(six3.farmerHandCount, 26);
 assert.equal(six3.landlordGroupSize, 3);
 assert.equal(landlordGroupSizeFor(six3, 26), 3);
-assert.deepEqual(victoryNeeds(six3, 2, 4), { landlordWinNeed: 2, farmerWinNeed: 3 });
-assert.deepEqual(victoryNeeds(six3, 2, 5), { landlordWinNeed: 2, farmerWinNeed: 4 });
+assert.deepEqual(victoryNeeds(six3, 2, 4), { landlordWinNeed: 1, farmerWinNeed: 2 });
+assert.deepEqual(victoryNeeds(six3, 2, 5), { landlordWinNeed: 1, farmerWinNeed: 3 });
 
 // 12 人局：12 人 / 6 副 / 4 地主；26 张农民手牌，4 组各 3 张
 const twelve6 = getModeConfig('twelve6');

@@ -13,8 +13,8 @@ for (let seed = 1; seed <= 20; seed += 1) {
   assert.equal(total, 162, `seed ${seed} 手牌总数应为 162`);
   assert.equal(state.landlordSeats.length, state.entitlements.filter((count) => count > 0).length);
   assert.equal(state.landlordSeats.reduce((sum, seat) => sum + state.entitlements[seat], 0), 2);
-  assert.equal(state.landlordWinNeed, 2);
-  assert.ok([3, 4].includes(state.farmerWinNeed), 'seed 农民胜利阈值');
+  assert.equal(state.landlordWinNeed, Math.ceil(2 / 2));
+  assert.equal(state.farmerWinNeed, Math.ceil(state.farmerSeats.length / 2));
   for (const seat of state.landlordSeats) {
     const expected = 26 + (state.entitlements[seat] > 1 ? 6 : 3);
     assert.equal(state.hands[seat].length, expected, `seed ${seed} 地主手牌数`);
