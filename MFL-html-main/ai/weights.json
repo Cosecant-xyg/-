@@ -45,8 +45,35 @@
   },
   "modeWeights": {
     "twelve6": {
-      "landlord": { "valueWeight": 0, "pimcMaxCards": 0 },
-      "farmer": { "valueWeight": 0, "pimcMaxCards": 0 }
+      "landlord": {
+        "valueWeight": 0,
+        "pimcMaxCards": 6,
+        "pimcWorlds": 8,
+        "pimcCandidates": 6,
+        "pimcCriticalOnly": false
+      },
+      "farmer": {
+        "valueWeight": 0,
+        "pimcMaxCards": 6,
+        "pimcWorlds": 4,
+        "pimcCandidates": 4,
+        "pimcCriticalOnly": true,
+        "endgameValueWeight": 100,
+        "endgameValueMaxCards": 6
+      }
+    },
+    "six3": {
+      "landlord": {
+        "pimcMaxCards": 8,
+        "pimcWorlds": 8,
+        "pimcCandidates": 6,
+        "pimcCriticalOnly": false
+      },
+      "farmer": {
+        "pimcMaxCards": 0,
+        "endgameValueWeight": 100,
+        "endgameValueMaxCards": 6
+      }
     }
   },
   "metrics": {
@@ -86,6 +113,7 @@
   "notes": [
     "card counter uses own hand + public played cards only",
     "farmer valueWeight=0; farmer uses card-counter blockControl",
-    "self-play 5 batches x 2000 games"
+    "self-play 5 batches x 2000 games",
+    "endgame: six3 landlord PIMC 8/8/6; six3 farmer value model <=6; twelve6 landlord PIMC 6/8/6; twelve6 farmer critical PIMC 6/4/4 + value model <=6"
   ]
 }

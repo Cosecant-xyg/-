@@ -22,7 +22,11 @@ const DEFAULT_WEIGHTS = {
   pimcMaxCards: 0, // 手牌 ≤N 时启用终局 PIMC；0=关闭
   pimcWorlds: 6, // 每个动作采样的对手手牌世界数
   pimcCandidates: 4, // PIMC 评估的候选动作数
+  pimcMinGain: 0, // PIMC 结果必须超过启发式参考值的最小收益；0=不设门槛
+  pimcCriticalOnly: false, // 仅在临近胜负/对手≤2张时启用 PIMC
   valueWeight: 0, // 价值模型权重；0 表示不用价值模型
+  endgameValueWeight: 0, // 仅残局使用的价值模型权重
+  endgameValueMaxCards: 8, // 残局价值模型启用上限
   control: 0, // 记牌器：无更大未知牌时的控制牌加分
   blockControl: 1, // 对手剩1~2张时，优先用记牌器判断“无更大未知牌”的控制牌封锁
 };
@@ -63,6 +67,18 @@ function hasOneCardOpponent(observation) {
   return observation.players.some(
     (player) => player.role !== observation.role && !player.finished && player.count === 1,
   );
+}
+
+function criticalEndgame(observation) {
+  const opponents = observation.players.filter(
+    (player) => player.role !== observation.role && !player.finished && player.count > 0,
+  );
+  const opponentMin = opponents.length ? Math.min(...opponents.map((player) => player.count)) : 99;
+  if (opponentMin <= 2) return true;
+  if (observation.role === 'farmer') {
+    return observation.farmerWinNeed - observation.farmerFinishedCount <= 1;
+  }
+  return observation.landlordWinNeed - observation.landlordFinishedMarkers <= 1;
 }
 
 function mainRankOf(combo) {
@@ -131,12 +147,19 @@ function scoreMove(move, context) {
       score -= 200;
     }
   }
-  if (context.valueModel && weights.valueWeight > 0) {
-    const probability = predict(
-      context.valueModel,
-      extractFeaturesFast(context.observation, remaining, move, afterMoves, after, counts),
-    );
-    score -= weights.valueWeight * probability;
+  if (context.valueModel || context.endgameValueModel) {
+    const endgame = context.handLength <= (weights.endgameValueMaxCards || 0);
+    const valueWeight = endgame ? (weights.endgameValueWeight || 0) : (weights.valueWeight || 0);
+    const model = endgame && context.endgameValueModel
+      ? context.endgameValueModel
+      : context.valueModel;
+    if (model && valueWeight > 0) {
+      const probability = predict(
+        model,
+        extractFeaturesFast(context.observation, remaining, move, afterMoves, after, counts),
+      );
+      score -= valueWeight * probability;
+    }
   }
   if (context.isFollow && context.protect) score -= 2;
   if (context.isLead) score += Math.max(0, 17 - mainRank) * 0.01;
@@ -335,6 +358,18 @@ class HeuristicPolicy {
         farmer: valueModel || null,
       };
     }
+    const endgameValueModel = options.endgameValueModel || null;
+    if (endgameValueModel && endgameValueModel.landlord && endgameValueModel.farmer) {
+      this.endgameValueModels = {
+        landlord: endgameValueModel.landlord,
+        farmer: endgameValueModel.farmer,
+      };
+    } else {
+      this.endgameValueModels = {
+        landlord: endgameValueModel || null,
+        farmer: endgameValueModel || null,
+      };
+    }
     this.name = 'heuristic';
     this.enablePimc = options.pimc !== false;
     this.rolloutPolicy = null;
@@ -354,6 +389,7 @@ class HeuristicPolicy {
       protect: false,
       observation,
       valueModel: this.valueModels[observation.role] || null,
+      endgameValueModel: this.endgameValueModels?.[observation.role] || null,
     };
     return moves.map((move) => ({ move, score: scoreMove(move, context) }));
   }
@@ -377,25 +413,33 @@ class HeuristicPolicy {
       protect: false,
       observation,
       valueModel: this.valueModels[observation.role] || null,
+      endgameValueModel: this.endgameValueModels?.[observation.role] || null,
     };
 
     if (this.enablePimc
       && observation.hand.length <= (roleWeights.pimcMaxCards || 0)
-      && legalMoves.length > 1) {
+      && legalMoves.length > 1
+      && (!roleWeights.pimcCriticalOnly || criticalEndgame(observation))) {
       if (!this.rolloutPolicy) {
         this.rolloutPolicy = makePolicy(this.weights, this.valueModel, { pimc: false });
       }
-      const ranked = legalMoves
+      if (roleWeights.pimcRolloutTeammatePassMode !== undefined
+        && observation.role === 'farmer') {
+        this.rolloutPolicy.weights.farmer.teammatePassMode = roleWeights.pimcRolloutTeammatePassMode;
+      }
+      const rankedMoves = legalMoves
         .map((move) => ({ move, score: scoreMove(move, context) }))
         .sort((left, right) => left.score - right.score)
         .slice(0, roleWeights.pimcCandidates || 4)
         .map((item) => item.move);
       const endgame = chooseEndgameAction({
         observation,
-        candidates: ranked,
+        candidates: rankedMoves,
         passAllowed: Boolean(observation.currentCombo),
         rolloutPolicy: this.rolloutPolicy,
         worlds: roleWeights.pimcWorlds || 6,
+        referenceMove: rankedMoves[0] || null,
+        minGain: roleWeights.pimcMinGain || 0,
       });
       if (endgame) return endgame;
     }

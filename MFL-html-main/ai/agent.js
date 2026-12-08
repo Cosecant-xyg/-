@@ -39,9 +39,24 @@ function loadValueModel() {
   }
 }
 
+function loadEndgameValueModel(modeId = 'six3') {
+  const file = modeId === 'six3'
+    ? 'value-endgame-six.json'
+    : (modeId === 'twelve6' ? 'value-endgame-twelve.json' : 'value-endgame.json');
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    const data = JSON.parse(raw);
+    return data.models || null;
+  } catch (error) {
+    return null;
+  }
+}
+
 function getPolicy(modeId = 'six3') {
   if (policies.has(modeId)) return policies.get(modeId);
-  const next = makePolicy(loadWeights(modeId), loadValueModel());
+  const next = makePolicy(loadWeights(modeId), loadValueModel(), {
+    endgameValueModel: loadEndgameValueModel(modeId),
+  });
   policies.set(modeId, next);
   return next;
 }
@@ -180,4 +195,5 @@ module.exports = {
   getUniversalModel,
   loadWeights,
   loadValueModel,
+  loadEndgameValueModel,
 };
