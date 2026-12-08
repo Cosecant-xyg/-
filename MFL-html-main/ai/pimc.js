@@ -35,21 +35,48 @@ function buildWorld(observation, unseen, seed) {
   const total = others.reduce((sum, player) => sum + player.count, 0);
   if (total !== unseen.length) return null;
 
-  const pool = unseen.slice();
-  for (let index = pool.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(rng() * (index + 1));
-    const tmp = pool[index];
-    pool[index] = pool[swap];
-    pool[swap] = tmp;
-  }
+  const shuffle = (items) => {
+    const copy = items.slice();
+    for (let index = copy.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(rng() * (index + 1));
+      const tmp = copy[index];
+      copy[index] = copy[swap];
+      copy[swap] = tmp;
+    }
+    return copy;
+  };
+
+  // 地主牌组是公开信息：未打出的组牌只能在地主手里，不能采样给农民。
+  const visibleGroups = observation.landlordCardsVisible === false
+    ? []
+    : (observation.landlordGroupCards || []);
+  const knownIds = new Set(visibleGroups.map((card) => card.id));
+  const knownPool = shuffle(unseen.filter((card) => knownIds.has(card.id)));
+  const otherPool = shuffle(unseen.filter((card) => !knownIds.has(card.id)));
+  const landlordOthers = others.filter((player) => player.role === 'landlord');
+  const landlordCapacity = landlordOthers.reduce((sum, player) => sum + player.count, 0);
+  if (knownPool.length > landlordCapacity) return null;
 
   const hands = observation.players.map(() => []);
   hands[observation.seat] = observation.hand.slice();
+  const remaining = new Map(others.map((player) => [player.seat, player.count]));
+
+  // 组牌先在仍存活的地主之间随机分配（具体哪名地主拿哪组不是公开信息）。
+  for (const player of shuffle(landlordOthers)) {
+    if (!knownPool.length) break;
+    const take = Math.min(remaining.get(player.seat), knownPool.length);
+    hands[player.seat] = knownPool.splice(0, take);
+    remaining.set(player.seat, remaining.get(player.seat) - take);
+  }
+
   let offset = 0;
   for (const player of others) {
-    hands[player.seat] = pool.slice(offset, offset + player.count);
-    offset += player.count;
+    const need = remaining.get(player.seat);
+    if (need <= 0) continue;
+    hands[player.seat] = hands[player.seat].concat(otherPool.slice(offset, offset + need));
+    offset += need;
   }
+  if (offset !== otherPool.length) return null;
 
   return {
     hands,

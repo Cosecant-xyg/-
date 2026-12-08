@@ -100,6 +100,9 @@ function buildObservation(room, seat) {
     farmerHandCount: room.mode?.farmerHandCount || 26,
     landlordGroupSize: room.mode?.landlordGroupSize || 3,
     landlordGroupCount: room.landlordGroups?.length || room.mode?.landlordSlots || 2,
+    landlordGroupCards: room.roundMode && room.roundMode.landlordCardsVisible === false
+      ? []
+      : (room.landlordGroups || []).flatMap((group) => group.cards || []),
     hand: hand.map((card) => ({
       id: card.id,
       rank: card.rank,
