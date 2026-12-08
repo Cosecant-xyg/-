@@ -1244,6 +1244,27 @@ body {
   min-height: 0;
 }
 
+/* 12 人局：11 个对手用 6+5 两行紧凑布局，避免单行压缩到不可读。 */
+.opponents.many {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.opponents.many .seat-panel {
+  padding: 4px 6px;
+  gap: 2px;
+}
+
+.opponents.many .seat-name {
+  font-size: 10px;
+}
+
+.opponents.many .seat-meta {
+  gap: 2px;
+  font-size: 9px;
+}
+
 .opponents .seat-panel {
   flex: 1 1 0;
   min-width: 0;
@@ -2004,6 +2025,10 @@ body {
 
   .opponents {
     flex-wrap: wrap;
+  }
+
+  .opponents.many {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .hand .card {
