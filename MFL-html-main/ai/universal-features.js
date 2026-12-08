@@ -12,6 +12,7 @@ const STATE_NAMES = [
   'teamCount', 'teamMin', 'teamAvg', 'teamFinished', 'teamMarkerProgress',
   'teamCardsProgress', 'oppCount', 'oppMin', 'oppAvg', 'oppLow1', 'oppLow2',
   'oppMarkers', 'oppFinished', 'nextCount', 'prevCount', 'lastIsOpp',
+  'nextIsTeammate', 'prevIsTeammate', 'lastIsTeammate', 'teamLow2', 'oppLow2',
   'passRatio', 'activeRatio', 'unknownTotal', 'unknownBombPotential', 'isControl',
   'unknownHigherRatio', 'landlordFinishedRatio', 'farmerFinishedRatio',
   'unknownJokers', 'unknownTwos',
@@ -21,6 +22,7 @@ const ACTION_NAMES = [
   'aSingle', 'aPair', 'aTriple', 'aStraight', 'aPlane', 'aBomb', 'aAttachment',
   'aCardCount', 'aMainRank', 'aBombStrength', 'aAttachSingle', 'aAttachPair',
   'aFinish', 'aAfterMoves', 'aBreakBomb', 'aLead', 'aPass', 'aOutcomePrior',
+  'aTeammateLast', 'aTeammateLead', 'aPassToTeammate', 'aNextTeammate',
 ];
 
 function ratio(value, total) {
@@ -74,10 +76,20 @@ function stateContext(observation) {
   const active = players.filter((player) => !player.finished && player.count > 0);
   const lastPlay = observation.lastPlaySeat;
   const lastPlayer = lastPlay === null || lastPlay === undefined ? null : players[lastPlay];
+  const findRelative = (step) => {
+    for (let offset = 1; offset <= players.length; offset += 1) {
+      const index = (seat + step * offset + players.length) % players.length;
+      const player = players[index];
+      if (player && !player.finished && player.count > 0) return player;
+    }
+    return null;
+  };
+  const nextPlayer = findRelative(1);
+  const prevPlayer = findRelative(-1);
   return {
     observation, players, seat, hand, modePlayerCount, deckCount, ent, farmerHand, groupSize,
     maxHand, features, role, teammates, opponents, teamCounts, oppCounts, teamTotal, oppTotal,
-    unknown, unknownTotal, bombPotential, active, lastPlayer,
+    unknown, unknownTotal, bombPotential, active, lastPlayer, nextPlayer, prevPlayer,
   };
 }
 
@@ -87,15 +99,20 @@ function extractStateFeatures(observation) {
     players, seat, hand, modePlayerCount, deckCount, ent, farmerHand, groupSize,
     maxHand, features, role, teammates, opponents, teamCounts, oppCounts,
     teamTotal, oppTotal, unknown, unknownTotal, bombPotential, active, lastPlayer,
+    nextPlayer, prevPlayer,
   } = context;
   const landlordSeats = observation.landlordSeats || [];
   const markerTotal = players.reduce((sum, player) => sum + (player.entitlement || 0), 0);
   const teamFinished = teammates.filter((player) => player.finished).length;
   const oppFinished = opponents.filter((player) => player.finished).length;
-  const nextSeat = observation.turnSeat === null ? null : observation.turnSeat;
-  const nextCount = nextSeat === null ? 0 : ((players[nextSeat] || {}).count || 0);
-  const prevSeat = seat <= 0 ? players.length - 1 : seat - 1;
-  const prevCount = (players[prevSeat] || {}).count || 0;
+  const nextSeat = nextPlayer ? nextPlayer.seat : null;
+  const nextCount = nextPlayer ? nextPlayer.count : 0;
+  const prevCount = prevPlayer ? prevPlayer.count : 0;
+  const lastIsTeammate = lastPlayer && lastPlayer.role === role ? 1 : 0;
+  const nextIsTeammate = nextPlayer && nextPlayer.role === role ? 1 : 0;
+  const prevIsTeammate = prevPlayer && prevPlayer.role === role ? 1 : 0;
+  const teamLow2 = teammates.filter((player) => player.count <= 2).length;
+  const oppLow2 = opponents.filter((player) => player.count <= 2).length;
   const unknownHigher = unknown.slice((observation.currentCombo && observation.currentCombo.mainRank || 0) + 1)
     .reduce((sum, count) => sum + count, 0);
   const teamProgress = role === 'landlord'
@@ -122,6 +139,8 @@ function extractStateFeatures(observation) {
     ratio(opponents.reduce((sum, player) => sum + (player.markerCount || 0), 0), 4),
     ratio(oppFinished, opponents.length + oppFinished), ratio(nextCount, maxHand),
     ratio(prevCount, maxHand), lastPlayer && lastPlayer.role !== role ? 1 : 0,
+    nextIsTeammate, prevIsTeammate, lastIsTeammate,
+    ratio(teamLow2, modePlayerCount), ratio(oppLow2, modePlayerCount),
     ratio(observation.passCount || 0, modePlayerCount),
     ratio(active.length, modePlayerCount), ratio(unknownTotal, 54 * deckCount),
     ratio(bombPotential, 6), unknownHigher === 0 ? 1 : 0,
@@ -152,6 +171,8 @@ function extractActionFeatures(observation, action, state) {
   const attachType = combo && combo.attachType
     ? combo.attachType
     : (combo && combo.type === 'attachment' ? 'single' : 'none');
+  const lastIsTeammate = context.lastPlayer && context.lastPlayer.role === context.role ? 1 : 0;
+  const nextIsTeammate = context.nextPlayer && context.nextPlayer.role === context.role ? 1 : 0;
   const values = [
     type === 'single' ? 1 : 0,
     type === 'pair' ? 1 : 0,
@@ -171,6 +192,10 @@ function extractActionFeatures(observation, action, state) {
     observation.currentCombo ? 0 : 1,
     type === 'pass' ? 1 : 0,
     unknownHigher === 0 ? 1 : 0,
+    lastIsTeammate,
+    observation.currentCombo && lastIsTeammate ? 1 : 0,
+    type === 'pass' && lastIsTeammate ? 1 : 0,
+    nextIsTeammate,
   ];
   return values;
 }

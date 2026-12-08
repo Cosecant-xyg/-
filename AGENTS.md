@@ -12,7 +12,7 @@
 - 游戏：3~12 人多人斗地主（当前已实现 3/5/6/12 人），局域网 HTTP + SSE。
 - 已实现模式：`classic3`、`five2`、`six3`、`six2`、`six3balance`（6 人 · 3 副 · 2 地主 · 平衡性调整）、`six3test`（6 人 · 3 副 · 2 地主 · 测试模式）、`twelve6`（12 人 · 6 副 · 4 地主）；**7~11 人模式尚未实现**。
 - 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利、**边打边算计分**、**出完牌后最后一手继续接牌**。
-- AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型（v4，46 维）+ **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入 PIMC（配对旧策略两阵营各 +5.33pp），v4 价值模型准确率 79.4%/75.6%、强度持平略升；**通用 AI 实验**（`AI_POLICY=universal`，默认关闭）：64 维模式/可变人数特征 + 48-24-2 共享 action-value 模型（地主/农民独立头）；动作级标签版 6 人 83/19、12 人地主 83%（+5.67pp）/农民 11%，农民仍低于启发式，详见 `docs/AI训练-通用局面-v1.md`。
+- AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型（v4，46 维）+ **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入 PIMC（配对旧策略两阵营各 +5.33pp），v4 价值模型准确率 79.4%/75.6%、强度持平略升；**通用 AI 实验**（`AI_POLICY=universal`，默认关闭）：73 维模式/可变人数特征 + 48-24-2 共享 action-value 模型（地主/农民独立头）；动作级标签版 6 人 82/14，12 人地主 **88%（+10.67pp）** / 农民 10%，农民仍低于启发式，详见 `docs/AI训练-通用局面-v1.md`。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
 - 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主指定/选牌阶段起可开关，地主指定/选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
@@ -128,7 +128,7 @@ git push
 | `docs/规则基线-已确认.md` | **v3 权威规则基线**：玩法、胜利、炸弹、AI 相关结论 | 规则冲突时以此为准 |
 | `docs/概率模拟-标准局面.md` | 标准局面星炸/王炸概率表、1 王≈2 星规则说明 | 概率与平衡参考 |
 | `docs/AI训练-标准局面-v3.md` | **当前 AI v3 报告**：记牌器特征、角色模型、10000 局纯 AI 胜率 | AI 状态以此为准 |
-| `docs/AI训练-通用局面-v1.md` | **通用 AI 方案与首轮结果**：通用模拟器、64 维特征、共享 action-value 模型、6/12 人基线与上线门槛 | 实验性，默认关闭 |
+| `docs/AI训练-通用局面-v1.md` | **通用 AI 方案与首轮结果**：通用模拟器、73 维特征、共享 action-value 模型、6/12 人基线与上线门槛 | 实验性，默认关闭 |
 | `docs/AI实战复盘与训练建议-2026-12-07.md` | **实战复盘 + 训练方向**：12/16/20 三局（全程 AI 托管）暴露的 6 类缺陷（D1-D6）、修复方案、可验收指标、golden replay 用例 | 改 `ai/policy.js` 前先读 |
 | `docs/GIT-协作指南.md` | git 新手手册：日常循环、同步场景、冲突处理、救命命令 | **协作流程以此为准** |
 | `balance-2026-12-07/` | 平衡性配置实验包：报告、脚本与配置 | 结果 JSON 为生成物，不入库 |
@@ -166,8 +166,8 @@ git push
 | 路径 | 用途 | 关键接口/说明 |
 |---|---|---|
 | `ai/simulator.js` | 通用局面模拟器：`dealMode(seed, modeId)` 支持 3~12 人 / 不同副数与地主组；标准 6 人 `dealStandard` 兼容；发牌、标记、地主/独龙、动态胜利、`playGame` | `dealStandard` / `dealMode` / `observe` / `legalMoves` / `applyMove` / `applyPass` / `playGame` |
-| `ai/universal-features.js` | 通用 64 维特征：模式描述、自己/队伍、对手聚合、公开牌、动作 | `extractStateFeatures` / `extractActionFeatures` / `extractFeatures` |
-| `ai/universal-model.js` | 纯 JS MLP（64→48→24→2）与训练；共享主干 + 地主/农民独立输出头 | `createModel` / `predict` / `trainEpoch` / `loadModel` |
+| `ai/universal-features.js` | 通用 73 维特征：模式描述、自己/队伍、对手聚合、公开牌、动作（含队友/上下家/最后一手归属） | `extractStateFeatures` / `extractActionFeatures` / `extractFeatures` |
+| `ai/universal-model.js` | 纯 JS MLP（73→48→24→2）与训练；共享主干 + 地主/农民独立输出头 | `createModel` / `predict` / `trainEpoch` / `loadModel` |
 | `ai/universal-policy.js` | 通用 action-value 选择，可融合启发式先验 | `chooseUniversalAction` |
 | `ai/train-universal.js` | 6/12 人混合自博弈收集 + 训练 | 写 `weights-universal.json` |
 | `ai/eval-modes.js` | 跨模式基线（heuristic/production/universal） | 读 6/12 人胜率、回合、耗时 |
@@ -203,7 +203,7 @@ git push
 | `test/seats.test.js` | 换座/交换/清空座位的纯函数 |
 | `test/autoplay.test.js` | AI 托管阶段覆盖（含地主指定/独龙）与托管选座 |
 | `test/twelve-mode.test.js` | 12 人模式配置、324 张发牌、4 组地主牌、4 标记与动态胜利 |
-| `test/universal-ai.test.js` | 3~12 人通用发牌、64 维特征、通用模型动作合法、4 地主 AI 选组 |
+| `test/universal-ai.test.js` | 3~12 人通用发牌、73 维特征、通用模型动作合法、4 地主 AI 选组 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -510,7 +510,7 @@ dealStandard
 | `benchmark.js` | 多批纯 AI 自博弈胜率与置信区间 |
 | `league.js` | 4-agent 联赛 |
 | `agent.js` | 服务端适配；加载角色权重/角色价值模型；通用模型开关 |
-| `universal-features.js` / `universal-model.js` / `universal-policy.js` | 实验性通用 AI：64 维模式/可变人数特征、48-24-2 共享主干 + 地主/农民独立头、action-value 选择 |
+| `universal-features.js` / `universal-model.js` / `universal-policy.js` | 实验性通用 AI：73 维模式/可变人数特征、48-24-2 共享主干 + 地主/农民独立头、action-value 选择 |
 | `train-universal.js` / `eval-modes.js` / `eval-universal.js` | 通用模型训练、跨模式基线、单侧对比 |
 
 ### 6.3 最终权重（`ai/weights.json`）
@@ -621,7 +621,7 @@ $env:PORT='3999'; node server.js
 - 农民协作有提升但仍是简单规则；标准局面地主强势。
 - 训练/验证有抽样波动；联赛 200 局/对阵，800 局验证。
 - 5/6 其它模式可复用策略但未专门训练；12 人模式复用 6 人模型，未做 12 人训练。
-- **通用 AI 实验**：`AI_POLICY=universal` 可启用 64 维共享 action-value 模型（共享主干 + 地主/农民独立输出头）；动作级标签版 100 局：6 人 83/19，12 人地主 **83%（+5.67pp）** / 农民 11%（低于启发式 22.67%）；当前只对 12 人地主启用，其它模式/农民继续启发式；`AI_UNIVERSAL_ALL=1` 才全量实验。
+- **通用 AI 实验**：`AI_POLICY=universal` 可启用 73 维共享 action-value 模型（共享主干 + 地主/农民独立输出头）；动作级标签版 100 局：6 人 82/14，12 人地主 **88%（+10.67pp）** / 农民 10%（低于启发式 22.67%）；当前只对 12 人地主启用，其它模式/农民继续启发式；`AI_UNIVERSAL_ALL=1` 才全量实验。
 - **2AI 地主选牌**：独立偏好分配，每个 AI 只用自己的手牌评估两组，不共享私有手牌；按预计手数归一化，偏好不同各拿，相同则高分者拿，同分按先出牌地主；仅支持当前 2 个地主/2 组牌。
 - **1 真人+1AI** 真人优先时，AI 会一直等待真人选完；真人挂机不会超时接管。
 - **调试者模式**只在加入房间时设置；中途切换需重新加入/刷新。
