@@ -1,6 +1,6 @@
 {
   "trainedAt": "2026-12-06T20:04:45.109Z",
-  "method": "card-counter features + role-specific value models + endgame planning + farmer blocking",
+  "method": "card-counter features + role-specific value models + endgame planning + farmer blocking + score-aware farmers",
   "weights": {
     "landlord": {
       "afterMoves": 12,
@@ -20,7 +20,9 @@
       "pimcCandidates": 4,
       "valueWeight": 40,
       "blockControl": 1,
-      "control": 0
+      "control": 0,
+      "scoreWeight": 0,
+      "scoreObjective": 0
     },
     "farmer": {
       "afterMoves": 12,
@@ -40,7 +42,9 @@
       "pimcCandidates": 4,
       "valueWeight": 0,
       "blockControl": 1,
-      "control": 0
+      "control": 0,
+      "scoreWeight": 1,
+      "scoreObjective": 1
     }
   },
   "metrics": {
@@ -80,6 +84,7 @@
   "notes": [
     "card counter uses own hand + public played cards only",
     "farmer valueWeight=0; farmer uses card-counter blockControl",
+    "farmer scoreWeight=1/scoreObjective=1: maximizes own round delta; landlord keeps win objective (score attempts lowered both points and WR)",
     "self-play 5 batches x 2000 games"
   ]
 }

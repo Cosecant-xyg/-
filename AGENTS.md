@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-08 18:45（Asia/Shanghai）  
+**最近更新**：2026-12-08 20:04（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -12,10 +12,10 @@
 - 游戏：6 人 / 3 副牌 / 2 个地主标记的多人斗地主，局域网 HTTP + SSE。
 - 已实现模式：`classic3`、`five2`、`six3`、`six2`、`six3balance`（6 人 · 3 副 · 2 地主 · 平衡性调整）、`six3test`（6 人 · 3 副 · 2 地主 · 测试模式）；**7~12 人模式尚未实现**。
 - 已实现规则：N 带 M（组数）、飞机（禁止部分带牌）、星炸/王炸序列内比较、跨序列“1 王 ≈ 2 星”、显式牌型声明、动态胜利、**边打边算计分**、**出完牌后最后一手继续接牌**。
-- AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型（v4，46 维）+ **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入 PIMC（配对旧策略两阵营各 +5.33pp），v4 价值模型准确率 79.4%/75.6%、强度持平略升。
+- AI：标准局面（6 人 / 3 副 / 2 标记）启发式 + 终局规划 + **记牌器特征** + 地主/农民分开的线性价值模型（v4，46 维）+ **终局 PIMC**；v3.2 修复 D1-D6，v3.3 接入 PIMC（配对旧策略两阵营各 +5.33pp），v4 价值模型准确率 79.4%/75.6%、强度持平略升；**v6 计分导向**：模拟器接入边打边算与结算，农民按本局得分差优化（败局损失减半），地主保留胜率导向。
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央一列得分榜、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt。
 - 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主指定/选牌阶段起可开关，地主指定/选组/首家/出牌均可自动，3 秒预览，可取消）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
-- 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
+- 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器、计分模拟）。
 - 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；重复副本已清理，文档集中在 `docs/`；`balance-2026-12-07/` 只保留报告、脚本与配置；对局记录不入库，统一放 `replays/` 并用其中的 `replay.js` 复原。
 - 待办：7~12 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
 
@@ -78,6 +78,7 @@ npm run ai:train   # 角色权重自博弈（探索；会重写 weights.json）
 npm run ai:tune    # 队友过牌/威胁阈值/炸弹保留调参（最终策略，写 weights.json）
 npm run ai:value    # 收集自博弈数据并训练地主/农民价值模型（写 value-model.json）
 node ai/train-value-pimc.js --games=1000 --samples=3 --worlds=3  # 动作级软标签实验（不直接替换生产模型）
+node ai/eval-score.js 400  # 计分导向 vs 旧策略：地主/农民均分与胜率对比
 npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
 npm run ai:league   # random / single / default / trained-v2 两两联赛
 ```
@@ -159,10 +160,10 @@ git push
 
 | 路径 | 用途 | 关键接口/说明 |
 |---|---|---|
-| `ai/simulator.js` | 标准局面模拟器：发牌、标记、地主/独龙、动态胜利、`playGame` | `dealStandard` / `observe` / `legalMoves` / `applyMove` / `applyPass` / `playGame` |
+| `ai/simulator.js` | 标准局面模拟器：发牌、标记、地主/独龙、动态胜利、**边打边算计分与结算**、`playGame` | `dealStandard` / `observe` / `legalMoves` / `applyMove` / `applyPass` / `playGame`；观察含 `roundTotal`/`cardsPlayed`/`deltas` |
 | `ai/movegen.js` | 从手牌生成合法出牌 | `generateMoves(hand)`；覆盖单/对/顺/连对/三带/四带/飞机/星炸/王炸；附件只取“最便宜”的一组，未穷举所有附件组合 |
 | `ai/evaluate.js` | 手牌拆分/手数估计 | `countsFromCards` / `estimateMoves` / `handFeatures`；贪心估计，不是精确最小手数 |
-| `ai/policy.js` | 启发式策略 + 终局规划 + 价值模型接入 | `DEFAULT_WEIGHTS` / `makePolicy` / `findFinishPlan`；团队规则、炸弹保留、两步收尾 |
+| `ai/policy.js` | 启发式策略 + 终局规划 + 价值模型接入 + **计分项** | `DEFAULT_WEIGHTS` / `makePolicy` / `findFinishPlan`；`scoreWeight`/`scoreObjective` 控制得分导向 |
 | `ai/value.js` | 价值模型特征与逻辑回归 | **46 个特征**（含 6 个记牌器特征）；`extractFeatures`/`extractFeaturesFast`/`predict`/`trainValueModel` |
 | `ai/train.js` | 角色权重自博弈（数值探索） | **会重写 `weights.json`，并丢失 `tune` 的阈值/价值权重字段**；一般只作探索，最终用 `tune` |
 | `ai/tune-strategy.js` | 策略调参：队友过牌、威胁阈值、炸弹保留 | 写 `weights.json`；会保留已有 `valueWeight` 字段 |
@@ -170,10 +171,11 @@ git push
 | `ai/benchmark.js` | 多批纯 AI 自博弈胜率统计 | 写 `benchmark-result.json`，含 Wilson 置信区间 |
 | `ai/benchmark-result.json` | 最近一次纯 AI 评估结果 | 当前 5×2000=10000 局 |
 | `ai/agent.js` | 服务端机器人适配器 | 读取 `weights.json` + `value-model.json`；`chooseBotAction` / `chooseBotGroup` |
-| `ai/weights.json` | 最终角色权重 | 地主/农民分开；含 `valueWeight`/`blockControl` |
+| `ai/weights.json` | 最终角色权重 | 地主/农民分开；含 `valueWeight`/`blockControl`/`scoreWeight`/`scoreObjective` |
 | `ai/value-model.json` | 地主/农民两个线性价值模型 | 46 特征；`models.landlord` / `models.farmer` |
 | `ai/pimc.js` | 终局 PIMC / 动作评估 | 对手手牌采样 + 启发式 rollout；`chooseEndgameAction` / `evaluateCandidates` |
 | `ai/train-value-pimc.js` | 动作级软标签实验 | 用 rollout 收益训练，结果未超过 v4，默认不替换 |
+| `ai/eval-score.js` | 计分导向对比 | 旧策略 vs 得分目标的地主/农民均分、胜率 |
 
 ### 2.5 `MFL-html-main/test/`
 
@@ -190,6 +192,7 @@ git push
 | `test/finish-trick.test.js` | 出完牌接牌：pass 数、领出者、炸弹/王炸策略开关 |
 | `test/seats.test.js` | 换座/交换/清空座位的纯函数 |
 | `test/autoplay.test.js` | AI 托管阶段覆盖（含地主指定/独龙）与托管选座 |
+| `test/score-sim.test.js` | 计分模拟：结算零和、胜方 delta≥0/败方≤0、`poolScore` 取整一致、牌数守恒、观察字段 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -493,13 +496,15 @@ dealStandard
 | `train-value-pimc.js` | 动作级软标签实验：终局 rollout 收益训练（未采用） |
 | `benchmark.js` | 多批纯 AI 自博弈胜率与置信区间 |
 | `league.js` | 4-agent 联赛 |
-| `agent.js` | 服务端适配；加载角色权重/角色价值模型 |
+| `eval-score.js` | 计分导向配对评估：旧策略 vs 得分目标的地主/农民均分、胜率 |
+| `agent.js` | 服务端适配；加载角色权重/角色价值模型；观察含 `roundTotal`/`cardsPlayed` |
 
 ### 6.3 最终权重（`ai/weights.json`）
 
-- 地主：`threatThreshold=2`、`bombOwnerThreshold=4`、`bombOpponentThreshold=1`、`teammatePassMode=0`、`breakBomb=30`、`valueWeight=40`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`；
-- 农民：`threatThreshold=5`、`bombOwnerThreshold=7`、`bombOpponentThreshold=2`、`teammatePassMode=1`、`breakBomb=15`、`valueWeight=0`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`。
+- 地主：`threatThreshold=2`、`bombOwnerThreshold=4`、`bombOpponentThreshold=1`、`teammatePassMode=0`、`breakBomb=30`、`valueWeight=40`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`、`scoreWeight=0`、`scoreObjective=0`；
+- 农民：`threatThreshold=5`、`bombOwnerThreshold=7`、`bombOpponentThreshold=2`、`teammatePassMode=1`、`breakBomb=15`、`valueWeight=0`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`、`scoreWeight=1`、`scoreObjective=1`。
 - 农民不使用价值模型（实测高权重会降胜率），使用记牌器 `blockControl` 封锁对手 1~2 张。
+- v6 计分导向：农民按本局个人得分差优化（`scoreWeight` 启发式加池项 + `scoreObjective` PIMC 得分收益）；地主实测启用后得分与胜率均下降，保留胜率导向。
 
 ### 6.4 当前指标
 
@@ -515,6 +520,7 @@ dealStandard
 - 价值模型 v4：46 维，3000 局 / 755,379 样本；地主准确率 **79.37%**、农民 **75.62%**（v3：76.40% / 70.50%）。
 - v4 强度：启发式地主 v4 w40 81.38% vs v3 81.13%；PIMC 下 v4 77.33% vs v3 77.00%；农民权重仍为 0。
 - 动作级标签实验（v5，PIMC rollout）：1000 局/23,387 样本；强度 80.00% vs v4 80.67%，未采用；详见 `docs/AI训练-标准局面-v3.md` 第 11 节。
+- v6 计分导向配对（400 局×2，种子 70000000/71000000）：旧策略地主侧 地主均分 **2663.9**、胜率 79.25%；旧策略农民侧 地主 2265.1、胜率 77.75%；计分导向地主 vs 旧农民 地主 2393.8 / 75.25%（不采用）；旧地主 vs 计分导向农民 地主 1088.1 / **81.00%**，农民败局损失约减半（采用）。详见 `docs/AI训练-标准局面-v3.md` 第 12 节。
 
 ### 6.5 AI 注意点
 
@@ -522,6 +528,7 @@ dealStandard
 - 最终地主使用价值模型；农民价值权重 0，靠 `blockControl` 使用记牌器。
 - 终局搜索只做自己手牌的 3 步规划；采样搜索实验未超过现策略，未接入。
 - 训练脚本会写 JSON；更新后重启服务端/重新加载 AI。
+- **`ai:train` 会重写 `weights.json` 并丢失 `scoreWeight`/`scoreObjective`**；重训后须补回（地主 0/0、农民 1/1），或改用 `ai:tune`。
 - 标准局面地主明显强势；10000 局自博弈是后续平衡调整的基线。
 - **已知策略缺陷（2026-12-07 实战复盘，D1-D6：终局排序、拆炸、炸弹平权、过牌不入评分、威胁判断、只看下家）与修复方案/验收指标见 `docs/AI实战复盘与训练建议-2026-12-07.md`；改 `policy.js` 前先读该文件第 3-6 节。v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用（回归测试见 `test/policy-regression.test.js`、`test/pimc.test.js`、`test/value.test.js`）。**
 
@@ -547,6 +554,7 @@ npm test
 - `finish-trick.test.js`：`ALL FINISH TRICK TESTS PASSED`
 - `seats.test.js`：`ALL SEAT TESTS PASSED`
 - `autoplay.test.js`：`ALL AUTOPLAY TESTS PASSED`
+- `score-sim.test.js`：`ALL SCORE SIMULATOR TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 
@@ -596,6 +604,7 @@ $env:PORT='3999'; node server.js
 ### 9.2 AI
 
 - 价值模型是线性逻辑回归，v4 地主侧准确率约 79.4%、农民侧约 75.6%；农民最终未启用价值模型。
+- 计分导向（v6）只对农民启用：得分分布重尾，均分方差大，400 局评估仍有波动；地主启用后得分与胜率同时下降，未采用。
 - v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用，剩余：更多世界/混合标签。
 - PIMC 的 rollout 仍是启发式策略，对手手牌只按张数均匀采样，未利用标记牌约束；终局单次决策约 80~100ms。
 - 终局搜索只规划自己手牌，不做对手手牌采样/MCTS。

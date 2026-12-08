@@ -77,6 +77,9 @@ function buildObservation(room, seat) {
     playedCards: room.playedCards.slice(),
     playedCounts,
     finishedOrder: room.finishedOrder.slice(),
+    roundTotal: room.roundScore || 10,
+    multiplier: room.multiplier || 1,
+    cardsPlayed: (room.cardsPlayed || []).slice(),
     legalMoves,
   };
 }

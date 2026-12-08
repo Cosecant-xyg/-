@@ -3,6 +3,12 @@
 const { createDeck, canBeat, sortCards } = require('../server.js');
 const { generateMoves } = require('./movegen.js');
 const { handFeatures } = require('./evaluate.js');
+const {
+  BASE_SCORE,
+  createRoundScore,
+  applyPlayScore,
+  computeSettlement,
+} = require('../game/scoring.js');
 
 const PLAYER_COUNT = 6;
 const FARMER_HAND = 25;
@@ -156,6 +162,12 @@ function dealStandard(seed = Date.now()) {
     turns: 0,
     winnerCamp: null,
     winnerSeat: null,
+    scoreState: createRoundScore(BASE_SCORE),
+    roundTotal: BASE_SCORE,
+    multiplier: 1,
+    cardsPlayed: Array(PLAYER_COUNT).fill(0),
+    settlement: null,
+    deltas: null,
   };
   return state;
 }
@@ -192,6 +204,11 @@ function observe(state, seat) {
     playedCards: state.playedCards.slice(),
     playedCounts,
     finishedOrder: state.finishedOrder.slice(),
+    roundTotal: state.roundTotal,
+    multiplier: state.multiplier,
+    cardsPlayed: state.cardsPlayed.slice(),
+    settlement: state.settlement,
+    deltas: state.deltas,
     legalMoves: legalMoves(state, seat),
   };
 }
@@ -216,12 +233,30 @@ function finishPlayer(state, seat) {
   const landlordWon = state.landlordFinishedMarkers >= state.landlordWinNeed;
   const farmerWon = state.farmerFinishedCount >= state.farmerWinNeed;
   if (landlordWon || farmerWon) {
-    state.winnerCamp = landlordWon ? 'landlord' : 'farmer';
+    const winnerCamp = landlordWon ? 'landlord' : 'farmer';
+    state.winnerCamp = winnerCamp;
     state.winnerSeat = seat;
     state.turnSeat = null;
     state.currentCombo = null;
     state.currentCards = [];
     state.lastPlaySeat = null;
+    const winnerSeats = [];
+    const loserSeats = [];
+    for (let index = 0; index < PLAYER_COUNT; index += 1) {
+      if (state.roles[index] === winnerCamp) winnerSeats.push(index);
+      else loserSeats.push(index);
+    }
+    const settlement = computeSettlement({
+      poolScore: state.scoreState.total,
+      seatCount: PLAYER_COUNT,
+      winnerSeats,
+      loserSeats,
+      finishedOrder: state.finishedOrder,
+      cardsPlayed: state.cardsPlayed,
+      remainingCards: state.hands.map((hand) => hand.length),
+    });
+    state.settlement = settlement;
+    state.deltas = settlement.deltas;
     return;
   }
 
@@ -247,6 +282,10 @@ function applyMove(state, seat, move) {
   state.playedCards.push(...move.cards);
   state.history.push({ seat, type: 'play', combo: move.combo, cards: move.cards });
   state.turns += 1;
+  state.cardsPlayed[seat] += move.cards.length;
+  applyPlayScore(state.scoreState, move.combo);
+  state.roundTotal = state.scoreState.total;
+  state.multiplier = state.scoreState.multiplier;
 
   if (state.hands[seat].length === 0) {
     finishPlayer(state, seat);

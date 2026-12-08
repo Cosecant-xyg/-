@@ -2,6 +2,7 @@
 
 const { createDeck } = require('../server.js');
 const { observe, applyMove, applyPass, makeRng } = require('./simulator.js');
+const { BASE_SCORE } = require('../game/scoring.js');
 
 const MAX_ROLLOUT_TURNS = 400;
 
@@ -74,6 +75,17 @@ function buildWorld(observation, unseen, seed) {
     turns: 0,
     winnerCamp: null,
     winnerSeat: null,
+    scoreState: {
+      base: BASE_SCORE,
+      total: observation.roundTotal || BASE_SCORE,
+      multiplier: observation.multiplier || 1,
+      events: [],
+    },
+    roundTotal: observation.roundTotal || BASE_SCORE,
+    multiplier: observation.multiplier || 1,
+    cardsPlayed: (observation.cardsPlayed || []).slice(),
+    settlement: null,
+    deltas: null,
     rngSeed: seed,
     rng,
   };
@@ -88,11 +100,13 @@ function cloneWorld(world) {
     currentCards: world.currentCards.slice(),
     playedCards: world.playedCards.slice(),
     history: [],
+    scoreState: { ...world.scoreState, events: [] },
+    cardsPlayed: world.cardsPlayed.slice(),
     rng: makeRng(world.rngSeed),
   };
 }
 
-function rollout(world, policy, myRole) {
+function rollout(world, policy, mySeat, objective = 'win') {
   while (!world.winnerCamp && world.turns < MAX_ROLLOUT_TURNS) {
     const seat = world.turnSeat;
     if (seat === null || seat === undefined) break;
@@ -113,7 +127,10 @@ function rollout(world, policy, myRole) {
     }
   }
   if (!world.winnerCamp) return 0;
-  return world.winnerCamp === myRole ? 1 : -1;
+  if (objective === 'score' && world.deltas) {
+    return (world.deltas[mySeat] || 0) / 100;
+  }
+  return world.roles[mySeat] === world.winnerCamp ? 1 : -1;
 }
 
 /**
@@ -127,6 +144,7 @@ function evaluateCandidates({
   rolloutPolicy,
   worlds = 6,
   seed = null,
+  objective = 'win',
 }) {
   if (!candidates.length) return null;
   const unseen = unseenCards(observation);
@@ -138,7 +156,7 @@ function evaluateCandidates({
     sampled.push(world);
   }
 
-  const myRole = observation.role;
+  const mySeat = observation.seat;
   const results = [];
   for (let order = 0; order < candidates.length; order += 1) {
     const move = candidates[order];
@@ -149,7 +167,7 @@ function evaluateCandidates({
         total -= 2;
         continue;
       }
-      total += rollout(copy, rolloutPolicy, myRole);
+      total += rollout(copy, rolloutPolicy, mySeat, objective);
     }
     results.push({ move, value: total / sampled.length });
   }
@@ -163,7 +181,7 @@ function evaluateCandidates({
         total -= 2;
         continue;
       }
-      total += rollout(copy, rolloutPolicy, myRole);
+      total += rollout(copy, rolloutPolicy, mySeat, objective);
     }
     passValue = total / sampled.length;
   }
@@ -181,6 +199,7 @@ function chooseEndgameAction({
   passAllowed,
   rolloutPolicy,
   worlds = 6,
+  objective = 'win',
 }) {
   const evaluated = evaluateCandidates({
     observation,
@@ -188,6 +207,7 @@ function chooseEndgameAction({
     passAllowed,
     rolloutPolicy,
     worlds,
+    objective,
   });
   if (!evaluated) return null;
 
