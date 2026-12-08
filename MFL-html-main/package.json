@@ -15,7 +15,7 @@
     "ai:tune": "node ai/tune-strategy.js --games=200",
     "ai:value": "node ai/train-value.js --games=2500 --samples=6",
     "ai:endgame": "node ai/train-endgame.js --modes=six3,twelve6 --games=800 --samples=4 --maxCards=8",
-    "ai:endgame-six": "node ai/train-endgame.js --modes=six3 --games=3000 --samples=4 --maxCards=8 --out=value-endgame-six.json",
+    "ai:endgame-six": "node ai/train-endgame.js --modes=six3 --games=10000 --samples=4 --maxCards=8 --out=value-endgame-six.json",
     "ai:endgame-twelve": "node ai/train-endgame.js --modes=twelve6 --games=2000 --samples=4 --maxCards=8 --out=value-endgame-twelve.json",
     "ai:eval-endgame": "node ai/eval-endgame.js --modes=six3,twelve6 --games=300",
     "ai:eval-modes": "node ai/eval-modes.js",
