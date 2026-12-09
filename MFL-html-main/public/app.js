@@ -719,30 +719,27 @@ function renderSeat(node, seat, viewerSeat, playerTotal) {
     return;
   }
   node.classList.remove('empty');
-  const badgeBits = [];
-  if (seat.isLandlord) {
-    const suffix = `×${seat.landlordEntitlement || 1}`;
-    badgeBits.push(`<span class="badge landlord">地主${suffix}</span>`);
-  }
-  if (seat.connected) badgeBits.push('<span class="badge live">在线</span>');
-  if (seat.isBot) badgeBits.push('<span class="badge bot">模拟</span>');
-  if (seat.isYou) badgeBits.push('<span class="badge">你</span>');
   const offset = (seat.seat - viewerSeat + playerTotal) % playerTotal;
-  const title = offset === 1 ? '下家' : (offset === playerTotal - 1 ? '上家' : `${offset} 位后`);
-  const bidText = state.room?.mode?.markerFlow ? '' : (seat.bid === null ? '未叫分' : `${seat.bid} 分`);
+  const positionText = offset === 1 ? '下家' : (offset === playerTotal - 1 ? '上家' : `${offset}位后`);
+  const roleText = seat.isLandlord
+    ? `地主${(seat.landlordEntitlement || 1) >= 2 ? `×${seat.landlordEntitlement}` : ''}`
+    : '农民';
+  const onlineText = seat.connected ? '在线' : '离线';
+  const identityText = seat.isBot ? 'AI' : '真人';
   const safeName = escapeHtml(seat.name);
   const chat = latestChatBySeat(seat.seat);
+  node.title = chat ? `${seat.name}：${chat.text}` : seat.name;
   node.innerHTML = `
-    <div class="seat-name">
-      <span>${title} · ${safeName}</span>
-      <span class="badge">${seat.cardCount} 张</span>
+    <div class="opponent-name" title="${safeName}">${safeName}</div>
+    <div class="opponent-line2">
+      <span class="opponent-position">${positionText}</span>
+      <span class="opponent-role${seat.isLandlord ? ' landlord' : ''}">${roleText}</span>
     </div>
-    <div class="seat-meta">
-      <span class="badge score-badge">${formatScore(seat.score)} 分</span>
-      ${bidText ? `<span class="badge">${bidText}</span>` : ''}
-      ${badgeBits.join('')}
+    <div class="opponent-line3">
+      <span class="opponent-online${seat.connected ? ' live' : ' offline'}">${onlineText}</span>
+      <span class="opponent-ai">${identityText}</span>
+      ${seat.isYou ? '<span class="opponent-you">你</span>' : ''}
     </div>
-    ${chat ? `<div class="chat-bubble seat-chat">${escapeHtml(chat.text)}</div>` : ''}
   `;
 }
 

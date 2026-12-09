@@ -3295,3 +3295,96 @@ body {
     grid-row: 2;
   }
 }
+
+/* ---- 顶部玩家区：三行紧凑卡片（昵称 / 位置+身份 / 在线+AI） ---- */
+.opponents {
+  gap: 4px;
+  align-items: stretch;
+}
+
+.opponents .seat-panel {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 5px;
+  gap: 1px;
+  justify-content: center;
+}
+
+.opponents.many {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.opponent-name {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opponent-line2,
+.opponent-line3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 9px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.opponent-position {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.opponent-role {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.opponent-role.landlord {
+  color: var(--accent);
+  font-weight: 900;
+}
+
+.opponent-online {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.opponent-online.live {
+  color: var(--accent-2);
+}
+
+.opponent-online.offline {
+  color: var(--danger);
+}
+
+.opponent-ai {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.opponent-you {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+@media (min-width: 1024px) {
+  .opponents.many {
+    grid-template-columns: repeat(11, minmax(0, 1fr));
+    gap: 3px;
+  }
+}
