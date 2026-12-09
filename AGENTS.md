@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-09 04:30（Asia/Shanghai）
+**最近更新**：2026-12-09 04:30（Asia/Shanghai）  
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -146,6 +146,7 @@ git push
 | `.gitattributes` | 文本统一 `eol=lf`，图片/xlsx 视为二进制 | 避免跨平台换行差异 |
 | `启动游戏.cmd` | **一键开服入口**：双击自动启动服务并打开局域网地址 | 关闭窗口停止服务 |
 | `scripts/start-game.ps1` | 一键开服脚本：检查 Node、启动/复用服务（TCP 探测端口）、自动优先选择 Radmin/局域网地址、自动配置 `26.*` 代理绕过、打开浏览器 | `-NoBrowser` 只启动不打开；`-Ip` 指定地址 |
+| `.github/workflows/docker-ghcr.yml` | GitHub Actions：push `main` 后自动构建镜像并推送到 `ghcr.io/<owner>/ddz` | 供 Edgegap 拉取 |
 
 ### 2.2 `MFL-html-main/` 服务端与前端
 
@@ -163,6 +164,8 @@ git push
 | `MFL-html-main/start.ps1` | Windows 启动脚本（默认 3000） | 会检查 Node/端口/打印局域网地址 |
 | `MFL-html-main/package.json` | 依赖/脚本（start/test/probability/AI） | 无第三方依赖 |
 | `MFL-html-main/.gitignore` | 原项目忽略规则 | 没有 `.git` |
+| `MFL-html-main/Dockerfile` | 容器镜像：`node:20-alpine`，监听 `PORT`（默认 3000） | 供 Edgegap 部署 |
+| `MFL-html-main/.dockerignore` | 镜像构建排除项 | — |
 
 ### 2.3 `MFL-html-main/config/`
 
