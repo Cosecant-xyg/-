@@ -194,10 +194,16 @@ function setActionTip(text, isError = false) {
   actionTip.classList.toggle('error', Boolean(text && isError));
 }
 
-function escapeRoomUrl(roomCode) {
+function getShareBase() {
   const params = new URLSearchParams(location.search || '');
-  params.set('room', roomCode);
-  return `${API_BASE}${location.pathname || '/'}?${params.toString()}${location.hash || ''}`;
+  const raw = params.get('shareBase');
+  if (raw && /^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, '');
+  return API_BASE;
+}
+
+function escapeRoomUrl(roomCode) {
+  const base = getShareBase();
+  return `${base}${location.pathname || '/'}?room=${encodeURIComponent(roomCode)}${location.hash || ''}`;
 }
 
 function clearSource() {
