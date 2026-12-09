@@ -852,21 +852,39 @@ function renderScoreBoard(room) {
     const nameWrap = document.createElement('div');
     nameWrap.className = 'score-name-wrap';
     const name = document.createElement('span');
-    name.className = 'score-name';
-    const roleSuffix = player.isLandlord
-      ? `·地主${(player.landlordEntitlement || 1) >= 2 ? `×${player.landlordEntitlement}` : ''}`
-      : '';
-    name.textContent = `${player.name}${roleSuffix}${player.isYou ? '（你）' : ''}`;
+    name.className = `score-name${player.isLandlord ? ' landlord-name' : ''}`;
+    const nickname = document.createElement('span');
+    nickname.className = 'score-nickname';
+    nickname.textContent = player.name;
+    name.appendChild(nickname);
+    if (player.isLandlord) {
+      const role = document.createElement('span');
+      role.className = 'score-role';
+      role.textContent = `·地主${(player.landlordEntitlement || 1) >= 2 ? `×${player.landlordEntitlement}` : ''}`;
+      name.appendChild(role);
+    }
+    if (player.isYou) {
+      const you = document.createElement('span');
+      you.className = 'score-you';
+      you.textContent = '（你）';
+      name.appendChild(you);
+    }
     const finish = document.createElement('span');
     finish.className = 'score-finish';
-    const finishNumbers = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
-    finish.textContent = player.finishedPosition
-      ? `第${finishNumbers[player.finishedPosition - 1] || player.finishedPosition}出完`
-      : '';
+    if (player.finishedPosition) {
+      const finishRole = document.createElement('span');
+      finishRole.className = `score-finish-role${player.isLandlord ? ' landlord' : ''}`;
+      finishRole.textContent = player.isLandlord ? '地主' : '农民';
+      const finishRest = document.createElement('span');
+      finishRest.className = 'score-finish-rest';
+      finishRest.textContent = `·第${player.finishedPosition}出完`;
+      finish.append(finishRole, finishRest);
+    }
     const bombs = document.createElement('span');
-    bombs.className = 'score-bombs';
+    const bombCount = player.bombsPlayed || 0;
+    bombs.className = `score-bombs${bombCount >= 3 ? ' hot' : ''}`;
     bombs.title = '本局打出的炸弹数';
-    bombs.textContent = `💣 ${player.bombsPlayed || 0}`;
+    bombs.textContent = `💣 ${bombCount}`;
     nameWrap.append(name, finish, bombs);
     item.appendChild(nameWrap);
 
