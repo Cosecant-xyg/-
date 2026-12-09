@@ -3106,12 +3106,37 @@ body {
 }
 
 .score-finish {
-  flex: 0 0 44px;
-  color: var(--accent);
+  flex: 0 0 68px;
+  color: var(--muted);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+
+.score-finish-role {
+  color: var(--text);
+  font-weight: 900;
+}
+
+.score-finish-role.landlord {
+  color: var(--accent);
+}
+
+.score-finish-rest {
+  color: var(--muted);
+}
+
+.score-name.landlord-name {
+  color: var(--accent);
+}
+
+.score-role {
+  font-weight: 900;
+}
+
+.score-bombs.hot {
+  color: var(--accent);
 }
 
 .score-item.you .score-bombs {

@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-10 00:42（计分表地主标记/出完顺序修复）
+**最近更新**：2026-12-10 01:14（计分表颜色/出完身份；git 切 SSH）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -462,7 +462,7 @@ UI v3 新增/依赖：
   - 三行状态：模式/局势；当前操作/地主；地主进度/农民进度；
   - 方框出牌区：固定高度 87px（有牌/无牌一致）；昵称+身份与牌型同在顶部一行，牌型居中；牌面区从该行底部 +6px 到出牌区底部 -6px，不随牌数改变外框高度；
   - 底分/倍率/结算同一行；现为“本局总分/倍率/结算”，总分随每次出牌实时更新；
-  - 按座次得分榜：6 人单列；12 人两栏（先上到下、再左到右），昵称后无破折号，分数 ≥1000 用逗号分隔；剩余 ≤2 张标红；当前操作玩家行加高亮框，自己行加粗；昵称后显示 `·地主` / `·地主×N`（N≥2）；出完顺序 `第一出完` / `第二出完` 显示在炸弹数左侧，顶部玩家栏不再显示；
+  - 按座次得分榜：6 人单列；12 人两栏（先上到下、再左到右），昵称后无破折号，分数 ≥1000 用逗号分隔；剩余 ≤2 张标红；当前操作玩家行加高亮框，自己行加粗；地主昵称整体黄色，`·地主×N` 粗体（N≥2 才显示 ×N）；炸弹数 ≥3 时黄色；出完顺序显示为 `身份·第n出完`（身份农民/地主均为粗体，地主身份黄色，n 为阿拉伯数字），位于炸弹数左侧；
   - 地主牌在 `waiting/bidding/landlordAssignment/landlordCardSelection/firstPlayerSelection` 显示在中间；`playing/ended` 移到右侧；
   - 首家并列且至少 1 真人时，中央下部显示首家选择子区域。
 - **右侧**：地主牌（打牌阶段）在上，可折叠（区域内右上角按钮）；历史记录在下，内部滚动。
@@ -650,7 +650,7 @@ $env:PORT='3999'; node server.js
 15. **测试模式创建后不可退出**：`six3test` 是独立房间模式，没有关闭入口；主机退出会关闭房间。隐藏地主牌时 AI 也随机选组，不要用后台数据判断 UI。
 16. **测试模式每局参数在 `makeRound` 时快照**：对局中改不了；改变只在下一局生效。`roundSettings` 是当前局实际值，`testConfig` 是下一局值。
 17. **保持托管只有主机能触发自动下一局**：非主机勾选只保留自己的托管；主机取消/退出/人数不齐会取消 5 秒自动开局。
-18. **`git push` 卡住不动**（无输出、不报错）：本机系统级 `credential.helper=helper-selector` 在等交互窗口。用 `git -c credential.helper= -c credential.helper="E:/Tools/PortableGit/ucrt64/libexec/git-core/git-credential-wincred.exe" push ...` 绕开，详见 `docs/GIT-协作指南.md` 第 12 节。**本仓库已设置本地 `credential.helper=git-credential-wincred.exe`，正常推送约 2.6s；若超过 20s 通常是 GitHub HTTPS IP/TLS 连接问题，不是仓库大小。** `C:\Users\阿法\.ssh\id_ed25519.pub` 尚未注册到 GitHub，若 HTTPS 持续慢，可把公钥加到 GitHub 后改用 `ssh.github.com:443`。
+18. **git 传输**：本仓库 remote 已切到 `ssh://git@ssh.github.com:443/Cosecant-xyg/ddz.git`，SSH key 已注册，优先使用 SSH；HTTPS 的 `http.curloptResolve` 只在回退时使用。若 SSH 失败，可临时改回 HTTPS 并继续使用本地 `credential.helper=git-credential-wincred.exe`。正常推送应在数秒内完成；超过 20s 通常是 GitHub 连接问题，不是仓库大小。
 
 ---
 
