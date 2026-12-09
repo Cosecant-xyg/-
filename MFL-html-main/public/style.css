@@ -666,7 +666,7 @@ button:disabled {
 }
 
 .score-item.landlord .score-name::before {
-  content: '閸﹂瀵?璺?';
+  content: '地主 · ';
   color: var(--accent);
 }
 
@@ -1083,7 +1083,7 @@ button:disabled {
 }
 
 .card.back::after {
-  content: '閻?;
+  content: '牌';
   color: rgba(255, 255, 255, 0.8);
   font-weight: 700;
   position: absolute;
@@ -1197,7 +1197,7 @@ button:disabled {
   }
 }
 
-/* ===== 2026-12-07 UI v2閿涙碍顢戦棃顫鐏炲繐绔风仦鈧?===== */
+/* ===== 2026-12-07 UI v2：桌面一屏布局 ===== */
 
 html,
 body {
@@ -1255,7 +1255,7 @@ body {
   min-height: 0;
 }
 
-/* 12 娴滃搫鐪敍?1 娑擃亜顕幍瀣暏 6+5 娑撱倛顢戠槐褍鍣剧敮鍐ㄧ湰閿涘矂浼╅崗宥呭礋鐞涘苯甯囩紓鈺佸煂娑撳秴褰茬拠姹団偓?*/
+/* 12 人局：11 个对手用 6+5 两行紧凑布局，避免单行压缩到不可读。 */
 .opponents.many {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2075,7 +2075,7 @@ body {
   }
 }
 
-/* ---- 閸楋繝娼伴敍姘箯娑撳﹨顫楅悧宀勬桨/閼鸿精澹婇敍灞艰厬婢额喖宕熼懞杈閿涘苯褰告稉瀣潡閸婃帞鐤嗛悧宀勬桨 ---- */
+/* ---- 卡面：左上角牌面/花色，中央单花色，右下角倒置牌面 ---- */
 .card-face-center {
   font-size: clamp(13px, 1.45vw, 18px);
   line-height: 1;
@@ -2122,7 +2122,7 @@ body {
   font-size: 11px;
 }
 
-/* ---- 鐠佹壆澧濋弶鍖＄窗閺傜懓娼￠柧鐑樺姬娴犲海澧濋棃銏犲煂鐠佲剝鏆熸稊瀣？閻ㄥ嫬顔旀惔?---- */
+/* ---- 记牌板：方块铺满从牌面到计数之间的宽度 ---- */
 .counter-row {
   grid-template-columns: 24px minmax(0, 1fr) 42px;
   gap: 5px;
@@ -2147,7 +2147,7 @@ body {
   font-weight: 900;
 }
 
-/* ---- 瑜版挸澧犻幙宥勭稊閻溾晛顔嶆妯瑰瘨 ---- */
+/* ---- 当前操作玩家高亮 ---- */
 .seat-panel.active-turn {
   border-color: rgba(239, 195, 95, 0.95);
   box-shadow: 0 0 0 2px rgba(239, 195, 95, 0.32), var(--shadow);
@@ -2190,7 +2190,7 @@ body {
   background: rgba(239, 195, 95, 0.09);
 }
 
-/* ---- 娑擃厼銇庣拫鍐槸闂堛垺婢橀敍姘弳閸欙絽褰告稉濠咁潡閿涘苯鐫嶅鈧崡鐘插礁閸楀﹤灏?---- */
+/* ---- 中央调试面板：入口右上角，展开占右半区 ---- */
 .center-column {
   gap: 6px;
   position: relative;
@@ -2240,7 +2240,7 @@ body {
   min-height: 0;
 }
 
-/* ---- 閸欏厖鏅堕崷棰佸瘜閻楀本濮岄崣?---- */
+/* ---- 右侧地主牌折叠 ---- */
 .sidebar-head {
   display: flex;
   align-items: center;
@@ -2270,7 +2270,7 @@ body {
   display: none;
 }
 
-/* ---- AI 閹垫顓搁弶鈥虫祼鐎规艾宕版担宥忕礉闁灝鍘ら幍瀣閸栬桨绗傜粔?---- */
+/* ---- AI 托管条固定占位，避免手牌区上移 ---- */
 .hand-head {
   min-height: 146px;
 }
@@ -2314,7 +2314,7 @@ body {
   min-height: 30px;
 }
 
-/* ---- 閹靛澧濆Λ鈧憴?/ AI 閹恒劏宕?/ 12 娴滈缚顓搁崚鍡楀蓟閺?---- */
+/* ---- 手牌检视 / AI 推荐 / 12 人计分双栏 ---- */
 .hand-area {
   --hand-side-left: 118px;
   --hand-side-width: min(190px, 21vw);
@@ -2323,7 +2323,7 @@ body {
   padding-top: 0;
 }
 
-/* 閹靛澧濋崠鍝勪箯娓氀備繆閹垰鍨敍姘垼妫版ǜ鈧焦澧粻?閹恒劏宕樺鈧崗鐐解偓浣稿嚒闁澧濋幓鎰仛閼奉亙绗傞懓灞肩瑓閹烘帒鍨妴?*/
+/* 手牌区左侧信息列：标题、托管/推荐开关、已选牌提示自上而下排列。 */
 .hand-head > :first-child {
   position: absolute;
   left: 10px;
@@ -2481,7 +2481,7 @@ body {
   }
 }
 
-/* ---- 鐟欏嫬鍨?/ 閸樺棗褰剁€电懓鐪鍦崶 ---- */
+/* ---- 规则 / 历史对局弹窗 ---- */
 .modal-layer {
   position: fixed;
   inset: 0;
@@ -2668,7 +2668,7 @@ body {
 }
 
 
-/* 2026-12: 濡€虫健閸栨牗鏌婃晶?UI */
+/* 2026-12: 模块化新增 UI */
 .top-left {
   display: flex;
   align-items: center;
@@ -2892,7 +2892,7 @@ body {
   }
 }
 
-/* ---- AI 瀵ら缚顔呴懛顏勫З闁鑵?/ 缁€鑲╁⒖ / 閸樺棗褰剁紒鐔活吀 / 閻愮鑴婇弫?---- */
+/* ---- AI 建议自动选中 / 礼物投掷 / 计分表炸弹数 / 历史统计 ---- */
 .hand-recommend-head {
   display: flex;
   align-items: center;
