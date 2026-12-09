@@ -91,7 +91,15 @@ function renderScoreboardModal(room) {
     scoreboardModal.classList.add('hidden');
     return;
   }
-  const archives = (room.roundArchives || []).slice().sort((a, b) => a.round - b.round);
+  if (state.archives === null || state.archivesCount !== room.archiveCount) {
+    loadArchives().then(() => drawScoreboard(room));
+    return;
+  }
+  drawScoreboard(room);
+}
+
+function drawScoreboard(room) {
+  const archives = (state.archives || []).slice().sort((a, b) => a.round - b.round);
   scoreboardSubtitle.textContent = archives.length ? `${archives.length} 局` : '暂无对局';
   scoreboardSummary.innerHTML = '';
   scoreboardScroll.innerHTML = '';

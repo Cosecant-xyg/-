@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-09 23:56（AI 建议自动选中 / 礼物系统 / 历史胜率 / 炸弹数）
+**最近更新**：2026-12-10（历史对局按需拉取 / 状态广播节流 / `state` 移除 `playedCards` / gzip 压缩 / `history` 增量下发 / 机器人出牌零延迟）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -375,6 +375,7 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 | `POST /api/leave` | 退出房间 |
 | `POST /api/action` | 通用动作 |
 | `GET /api/events` | SSE；query：`roomCode`、`playerId` |
+| `GET /api/archives` | 按需拉取本房间已结束对局快照；query：`roomCode`、`playerId`；返回 `{ ok, archives }`；房间或玩家不存在返回 404 |
 
 `/api/action` 的 `action`：
 
@@ -403,14 +404,17 @@ n 王炸战力 = 2n + 0.5   （大王数 b < ceil(n/2)）
 
 SSE 事件：`state`、`left`、`hostLeft`、`kicked`、`escapeClose`、`gift`。
 
+`state` 广播做了节流：首帧立即发送，`BROADCAST_INTERVAL_MS`（50ms）窗口内的后续变化合并成一次尾帧，最后一次状态一定会送达。`broadcastRoomEvent`（`gift` / `hostLeft` / `escapeClose` / `left`）不节流。
+
+**gzip 压缩**：客户端带 `Accept-Encoding: gzip` 时，JSON 回复、静态文件和 SSE 都会压缩。SSE 每帧写完必须 `flush(Z_SYNC_FLUSH)`，否则 gzip 缓冲会把状态推送延后。小于 `GZIP_MIN_BYTES`（1024）的响应不压。
+
 ### 5.3 状态字段（`state`）
 
 常用：`phase`、`round`、`viewerSeat`、`turnSeat`、`landlordSeats`、`landlordEntitlements`、`markerCounts`、`currentCombo`、`currentCards`、`lastPlaySeat`、`passCount`、`winnerSeat`、`settlement`、`players[]`、`yourHand[]`、`landlordGroups[]`、`victory` 相关字段。
 
 UI v3 新增/依赖：
 
-- `playedCards[]`：本局已打出的所有牌（公开信息）；
-- `playedCounts`：按 rank 聚合的已出牌数量，左侧记牌板使用；
+- `playedCounts`：按 rank 聚合的已出牌数量，左侧记牌板使用；服务端 `room.playedCards` 只留在内存里供 AI 观察，**不再随 `state` 下发**；
 - `history[]`：`{ts, round, text, event?}`；`event.type` 为 `setup` / `aiPreference` / `play` / `lowCards` / `finish` / `victory`；
   - `setup`：`{players:[{seat,name,role,entitlement}], landlordGroups:[{groupId,index,seat,name,role,cards}]}`，在进入 playing 时记录；
   - `aiPreference`：`{preferences:[{seat,name,groups:[{groupId,index,score}],preferredGroupId,preferredGroupIndex,preferredScore}], assignment:[{groupId,index,seat,name}], reason}`；仅 2AI 地主时记录；
@@ -418,9 +422,9 @@ UI v3 新增/依赖：
   - `lowCards`：`{seat,name,role,count}`，玩家剩余牌首次进入/变化到 1~2 张时记录；
   - `finish`：`{seat,name,role,position}`；
   - `victory`：`{camp,winnerSeat,name,unitScore}`；
-- `history` 当前最多保留 300 条，前端取最近 200 条；历史面板只显示当前 `round` 的结构化事件，保存时导出当前局。
+- `history[]`：**增量下发**，每条带 `seq`。服务端按玩家游标（`room.historyCursors`）只发新增条目，只发当前 `round` 的事件；`historyReset: true` 表示全量重发（首次加入、SSE 重连、或游标落后于服务端保留窗口）。`historySeq` 是服务端最新序号。前端用 `mergeHistory()` 按 `seq` 去重排序后写回 `room.history`，换局时清空缓冲。服务端最多保留 300 条；历史面板只显示当前 `round` 的结构化事件，保存时导出当前局。
 - `remainingHands[]`：仅 `phase === 'ended'` 时返回未出完玩家的 `{seat,name,role,cards}`；历史/导出追加剩余牌。
-- `roundArchives[]`：本房间已结束对局快照，含 `round`、`winnerCamp`、`settlement`、`players`、`events`、`remainingHands`；历史对局弹窗逐页使用。
+- `archiveCount`：本房间已结束对局数；**对局快照不随 `state` 下发**，历史对局弹窗与计分榜弹窗打开时用 `GET /api/archives` 按需拉取，缓存到前端 `state.archives`。快照含 `round`、`winnerCamp`、`settlement`、`players`、`events`、`remainingHands`。
 - `hostId` / `isHost`：房间创建者；主机退出时服务端关闭房间并向其它人类发送 `hostLeft`，前端回到创建/加入页面。
 - `debugHands[]`：仅 `viewer.isDebug` 时返回**其它 AI** 的 `{seat,name,role,cards}`；人类玩家手牌永不进入该字段。
 - `canAutoPlay` / `yourAutoPlay` / `autoPlayPreview`：AI 托管状态；预览只发给开启托管的本人，包含 `action`（`play`/`pass`/`claimGroup`/`keepLandlordAssignment`/`firstPlayer`）、`cards`、`combo`、`groupId`、`groupIndex`、`firstSeat`、`label`、`deadline`、`remainingMs`。
@@ -442,9 +446,10 @@ UI v3 新增/依赖：
   - `chooseBotAction(room, seat)`：只读取自己手牌 + 公共信息；
   - `chooseBotGroup(room, seat)`：按手数估计选择地主牌组；
   - 懒加载，避免 `server.js` ↔ `ai/agent.js` 循环依赖。
-- `room.playedCards` 记录已出牌，`buildState` 已暴露 `playedCards` / `playedCounts`，供前端记牌板和 AI 观察。
+- `room.playedCards` 记录已出牌，`buildState` 只暴露聚合后的 `playedCounts`（前端记牌板使用）；完整牌面数组只供 AI 观察，不下发客户端。
 - 服务端 AI 使用 `weights.json` + `value-model.json`；更新模型后需重启服务端。
 - 叫分仍是简单规则；首家选择支持 AI 按自己手牌计算优势（仅 2AI 并列时）。
+- `BOT_ACTION_DELAY_MS = 0`：机器人出牌不再人为等待，轮到机器人立刻落子（仍是 `setTimeout`，不会阻塞事件循环）。这意味着人类玩家几乎不用等 AI 走完一圈，代价是中间出牌区一闪而过，只能从右侧历史记录回看。
 
 ### 5.5 桌面 UI v3（2026-12-07）
 
@@ -645,7 +650,7 @@ $env:PORT='3999'; node server.js
 10. **`ai:train` 会重写 `weights.json`**：最终策略请用 `ai:tune`（会保留 `valueWeight`）；`ai:train` 只作探索。
 11. **AI 模型/权重更新后重启服务端**：`agent.js` 只加载一次。
 12. **声明 UI 依赖 `preview` + `declaredKey`**：不要绕过声明直接出同点多解释牌。
-13. **`playedCards` 只在房间内存中**：没有持久化；AI 依赖它做公开信息。
+13. **`room.playedCards` 只在房间内存中**：没有持久化；AI 依赖它做公开信息，前端只拿得到聚合后的 `playedCounts`。
 14. **4 星炸在 3 副牌中极常见**：炸弹倍率/平衡需谨慎。
 15. **测试模式创建后不可退出**：`six3test` 是独立房间模式，没有关闭入口；主机退出会关闭房间。隐藏地主牌时 AI 也随机选组，不要用后台数据判断 UI。
 16. **测试模式每局参数在 `makeRound` 时快照**：对局中改不了；改变只在下一局生效。`roundSettings` 是当前局实际值，`testConfig` 是下一局值。
@@ -682,7 +687,7 @@ $env:PORT='3999'; node server.js
 - **AI 托管**每局开始会清空普通托管；**保持托管**跨局保留，主机开启时结束 5 秒后自动开下一局；单次预览 3 秒；托管复用最终 AI（含记牌器特征/价值模型）。
 - 调试面板展开占中央右半区，左侧内容变窄；折叠后恢复。
 - 主机退出会删除房间，其他人类收到 `hostLeft` 并回到创建/加入页面。
-- `roundArchives` 为房间内已结束对局快照，供历史对局弹窗逐页展示/导出。
+- `roundArchives` 为房间内已结束对局快照，供历史对局弹窗逐页展示/导出；**不随 `state` 广播**，改由 `GET /api/archives` 按需拉取。
 - `lowCards` 只在玩家剩余牌首次进入/变化到 1~2 张时记录一次，不在每次过牌重复；`setup` 只在进入 playing 时记录一次。
 - 历史导出包含 `setup`、`play`（昵称+身份）、`lowCards`、`finish`、`victory` 和终局剩余牌。
 

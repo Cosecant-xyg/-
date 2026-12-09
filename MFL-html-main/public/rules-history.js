@@ -84,6 +84,10 @@ function archiveEvents(archive) {
   return (archive?.events || []).filter((entry) => entry && entry.event);
 }
 
+function sortedArchives() {
+  return (state.archives || []).slice().sort((a, b) => a.round - b.round);
+}
+
 function renderHistoryStats(archives) {
   const node = document.getElementById('historyStats');
   if (!node) return;
@@ -101,7 +105,7 @@ function renderHistoryStats(archives) {
 
 function renderHistoryModal() {
   if (!state.room) return;
-  const archives = (state.room.roundArchives || []).slice().sort((a, b) => a.round - b.round);
+  const archives = sortedArchives();
   renderHistoryStats(archives);
   historyModalScroll.innerHTML = '';
   if (!archives.length) {
@@ -159,9 +163,10 @@ function renderHistoryModal() {
   historyExportBtn.disabled = false;
 }
 
-function openHistoryModal() {
+async function openHistoryModal() {
   if (!state.room) return;
-  const archives = (state.room.roundArchives || []).slice().sort((a, b) => a.round - b.round);
+  await loadArchives();
+  const archives = sortedArchives();
   state.historyPage = archives.length ? archives.length - 1 : 0;
   renderHistoryModal();
   historyModal.classList.remove('hidden');
@@ -172,7 +177,7 @@ function closeHistoryModal() {
 }
 
 function exportArchive() {
-  const archives = (state.room?.roundArchives || []).slice().sort((a, b) => a.round - b.round);
+  const archives = sortedArchives();
   const archive = archives[state.historyPage];
   if (!archive) return;
   const lines = [
@@ -233,7 +238,7 @@ if (typeof historyPrevBtn !== 'undefined' && historyPrevBtn) {
 }
 if (typeof historyNextBtn !== 'undefined' && historyNextBtn) {
   historyNextBtn.addEventListener('click', () => {
-    const archives = state.room?.roundArchives || [];
+    const archives = state.archives || [];
     state.historyPage = Math.min(archives.length - 1, state.historyPage + 1);
     renderHistoryModal();
   });

@@ -5,6 +5,10 @@ const state = {
   playerId: '',
   name: '',
   room: null,
+  archives: null,
+  archivesCount: null,
+  historyBuf: [],
+  historyBufRound: null,
   selectedIds: new Set(),
   previewCombos: [],
   declaredKey: '',
@@ -363,6 +367,10 @@ function resetLocalRoom(message = '已退出房间') {
   state.roomCode = '';
   state.playerId = '';
   state.room = null;
+  state.archives = null;
+  state.archivesCount = null;
+  state.historyBuf = [];
+  state.historyBufRound = null;
   state.selectedIds.clear();
   resetPreview(false);
   state.lastDealRound = 0;
@@ -951,6 +959,26 @@ function renderPlayedCards(room) {
     node.innerHTML = cardFaceHtml(card, true);
     playedCards.appendChild(node);
   }
+}
+
+// 服务端按游标只下发新增历史事件；这里按 seq 合并去重，并让 room.history 保持为完整列表。
+function mergeHistory(room) {
+  if (!room) {
+    state.historyBuf = [];
+    state.historyBufRound = null;
+    return;
+  }
+  const incoming = room.history || [];
+  if (room.historyReset || state.historyBufRound !== room.round) {
+    state.historyBuf = incoming.slice();
+    state.historyBufRound = room.round;
+  } else if (incoming.length) {
+    const seen = new Set(state.historyBuf.map((entry) => entry.seq));
+    state.historyBuf = state.historyBuf
+      .concat(incoming.filter((entry) => !seen.has(entry.seq)))
+      .sort((a, b) => a.seq - b.seq);
+  }
+  room.history = state.historyBuf;
 }
 
 function currentRoundEvents(room) {
@@ -2195,6 +2223,21 @@ function render() {
   copyLinkBtn.dataset.share = share;
 }
 
+async function loadArchives() {
+  if (!state.roomCode || !state.playerId) return [];
+  try {
+    const res = await fetch(`${API_BASE}/api/archives?roomCode=${encodeURIComponent(state.roomCode)}&playerId=${encodeURIComponent(state.playerId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || '读取历史对局失败');
+    state.archives = data.archives || [];
+    state.archivesCount = state.archives.length;
+  } catch (error) {
+    state.archives = [];
+    state.archivesCount = 0;
+  }
+  return state.archives;
+}
+
 async function sendAction(action, extra = {}) {
   if (!state.roomCode || !state.playerId) return;
   setJoinTip(action === 'chat' ? '正在发送消息...' : '正在发送操作...');
@@ -2222,6 +2265,7 @@ async function sendAction(action, extra = {}) {
     setActionTip(action === 'chat' ? '消息已发送' : '操作成功');
     if (data.state) {
       state.room = data.state;
+      mergeHistory(state.room);
       render();
     }
   } catch (error) {
@@ -2271,6 +2315,7 @@ function openStream() {
 
   source.addEventListener('state', (event) => {
     state.room = JSON.parse(event.data);
+    mergeHistory(state.room);
     const previousSize = state.selectedIds.size;
     state.selectedIds = new Set([...state.selectedIds].filter((id) => state.room.yourHand.some((card) => card.id === id)));
     const room = state.room;
@@ -2355,7 +2400,10 @@ async function joinRoom() {
     state.roomCode = data.roomCode;
     state.playerId = data.playerId;
     state.name = name;
+    state.historyBuf = [];
+    state.historyBufRound = null;
     state.room = data.state;
+    mergeHistory(state.room);
 
     localStorage.setItem('ddz_room', data.roomCode);
     localStorage.setItem('ddz_playerId', data.playerId);

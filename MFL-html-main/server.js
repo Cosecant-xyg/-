@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+const zlib = require('zlib');
 const { kingPower, starPower } = require('./config/bomb-rules');
 const {
   BASE_SCORE,
@@ -27,9 +28,12 @@ const INITIAL_SCORE = 100;
 const CHAT_VISIBLE_MS = 10000;
 const MAX_CHAT_MESSAGES = 24;
 const MAX_CHAT_LENGTH = 80;
-const BOT_ACTION_DELAY_MS = 650;
+const BOT_ACTION_DELAY_MS = 0;
 const AUTO_PLAY_DELAY_MS = 3000;
 const AUTO_RESTART_DELAY_MS = 5000;
+const BROADCAST_INTERVAL_MS = 50;
+// 小响应不值得压（gzip 头本身约 20 字节），只有超过这个长度才压缩。
+const GZIP_MIN_BYTES = 1024;
 const AUTO_PLAY_PHASES = new Set(['landlordAssignment', 'landlordCardSelection', 'firstPlayerSelection', 'playing']);
 
 // 礼物价格由服务端校验，客户端只负责展示；分数在投掷者/接收者之间转账。
@@ -327,6 +331,8 @@ function createRoom(code, modeId = 'classic3') {
     settlement: null,
     chatMessages: [],
     history: [],
+    historySeq: 0,
+    historyCursors: new Map(),
     roundArchives: [],
     roundArchived: 0,
     hostId: null,
@@ -339,6 +345,8 @@ function createRoom(code, modeId = 'classic3') {
     autoPlayPreview: null,
     autoRestartTimer: null,
     autoRestartAt: 0,
+    broadcastTimer: null,
+    broadcastPending: false,
     setupLoggedRound: 0,
     lowCardCounts: Array(mode.playerCount).fill(null),
     createdAt: Date.now(),
@@ -466,7 +474,9 @@ function formatScore(value) {
 }
 
 function pushHistory(room, text, event = null) {
+  room.historySeq += 1;
   const entry = {
+    seq: room.historySeq,
     ts: Date.now(),
     round: room.round,
     text,
@@ -2232,6 +2242,18 @@ function scheduleAutoPlay(room) {
 }
 
 
+// 历史事件按玩家游标下发增量：首帧、重连或游标落后于服务端保留窗口时全量，其余只发新增条目。
+function historyDelta(room, viewerId) {
+  const cursor = room.historyCursors.get(viewerId);
+  const oldest = room.history.length ? room.history[0].seq : room.historySeq + 1;
+  const reset = cursor === undefined || cursor < oldest - 1;
+  room.historyCursors.set(viewerId, room.historySeq);
+  const entries = reset
+    ? room.history.filter((entry) => entry.round === room.round)
+    : room.history.filter((entry) => entry.round === room.round && entry.seq > cursor);
+  return { entries, reset };
+}
+
 function buildState(room, viewerId) {
   const viewerSeat = seatOf(room, viewerId);
   const mode = modeOf(room);
@@ -2330,6 +2352,8 @@ function buildState(room, viewerId) {
     }
     : null;
 
+  const history = historyDelta(room, viewerId);
+
   return {
     roomCode: room.code,
     hostId: room.hostId,
@@ -2410,24 +2434,59 @@ function buildState(room, viewerId) {
     landlordGroups: publicLandlordGroups(room, viewerSeat),
     currentCombo: publicCombo(room.currentCombo),
     currentCards: Array.isArray(room.currentCards) ? room.currentCards.map(cloneCard) : [],
-    playedCards: room.playedCards.map(cloneCard),
     playedCounts,
     remainingHands,
     debugHands,
     lastPlaySeat: room.lastPlaySeat,
     chatMessages: room.chatMessages.slice(),
-    history: room.history.slice(-200),
-    roundArchives: room.roundArchives.slice(),
+    history: history.entries,
+    historyReset: history.reset,
+    historySeq: room.historySeq,
+    archiveCount: room.roundArchives.length,
     giftEvents: room.giftEvents.slice(-20),
   };
 }
 
-function sendEvent(res, event, data) {
-  res.write(`event: ${event}\n`);
-  res.write(`data: ${JSON.stringify(data)}\n\n`);
+function acceptsGzip(res) {
+  const header = res.req && res.req.headers['accept-encoding'];
+  return typeof header === 'string' && header.includes('gzip');
 }
 
+function sendEvent(res, event, data) {
+  const chunk = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  if (res.sseGzip) {
+    res.sseGzip.write(chunk);
+    // 必须逐帧 flush，否则 gzip 缓冲会把状态推送延后。
+    res.sseGzip.flush(zlib.constants.Z_SYNC_FLUSH);
+    return;
+  }
+  res.write(chunk);
+}
+
+// 首帧立即发送，窗口内的后续变化合并成一次尾帧，避免连续状态变化时逐次全量广播。
 function broadcast(room) {
+  if (room.broadcastTimer) {
+    room.broadcastPending = true;
+    return;
+  }
+  sendBroadcast(room);
+  room.broadcastTimer = setTimeout(() => {
+    room.broadcastTimer = null;
+    if (!room.broadcastPending) return;
+    room.broadcastPending = false;
+    broadcast(room);
+  }, BROADCAST_INTERVAL_MS);
+}
+
+function clearBroadcastTimer(room) {
+  if (room.broadcastTimer) {
+    clearTimeout(room.broadcastTimer);
+    room.broadcastTimer = null;
+  }
+  room.broadcastPending = false;
+}
+
+function sendBroadcast(room) {
   // 在发送状态前生成人类玩家的托管预览，让同一帧就能看到“AI 已选牌 + 3 秒倒计时”。
   if (!room.autoPlayTimer && !room.autoPlayPreview) scheduleAutoPlay(room);
   for (const [playerId, res] of room.sse.entries()) {
@@ -2458,11 +2517,20 @@ function broadcastRoomEvent(room, event, data = {}) {
 }
 
 function replyJson(res, statusCode, payload) {
-  res.writeHead(statusCode, {
+  const body = Buffer.from(JSON.stringify(payload));
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-  });
-  res.end(JSON.stringify(payload));
+  };
+  if (body.length >= GZIP_MIN_BYTES && acceptsGzip(res)) {
+    headers['Content-Encoding'] = 'gzip';
+    headers.Vary = 'Accept-Encoding';
+    res.writeHead(statusCode, headers);
+    res.end(zlib.gzipSync(body));
+    return;
+  }
+  res.writeHead(statusCode, headers);
+  res.end(body);
 }
 
 function readJson(req) {
@@ -2509,10 +2577,18 @@ function serveFile(res, filePath) {
       '.svg': 'image/svg+xml',
       '.ico': 'image/x-icon',
     };
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': types[ext] || 'application/octet-stream',
       'Cache-Control': 'no-store',
-    });
+    };
+    if (data.length >= GZIP_MIN_BYTES && acceptsGzip(res)) {
+      headers['Content-Encoding'] = 'gzip';
+      headers.Vary = 'Accept-Encoding';
+      res.writeHead(200, headers);
+      res.end(zlib.gzipSync(data));
+      return;
+    }
+    res.writeHead(200, headers);
     res.end(data);
   });
 }
@@ -2586,6 +2662,8 @@ async function handleJoin(req, res) {
       pushHistory(room, `${name} 回来了`);
     }
 
+    // 每次加入都视为新的客户端会话，历史必须全量重发。
+    room.historyCursors.delete(playerId);
     const state = buildState(room, playerId);
     replyJson(res, 200, {
       ok: true,
@@ -2643,6 +2721,7 @@ async function handleLeave(req, res) {
       room.seats.fill(null);
       room.players.clear();
       room.sse.clear();
+      clearBroadcastTimer(room);
       rooms.delete(room.code);
       replyJson(res, 200, { ok: true, hostLeft: true });
       return;
@@ -2671,6 +2750,7 @@ async function handleLeave(req, res) {
     }
 
     if (playerCount(room) === 0) {
+      clearBroadcastTimer(room);
       rooms.delete(room.code);
       return;
     }
@@ -3284,20 +3364,36 @@ function handleEvents(req, res, query) {
   const prev = room.sse.get(playerId);
   if (prev && prev !== res) {
     try {
+      if (prev.sseGzip) prev.sseGzip.end();
       prev.end();
     } catch (error) {
       // ignore
     }
   }
 
-  res.writeHead(200, {
+  const useGzip = acceptsGzip(res);
+  const headers = {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
-  });
-  res.write('retry: 2000\n\n');
+  };
+  if (useGzip) {
+    headers['Content-Encoding'] = 'gzip';
+    headers.Vary = 'Accept-Encoding';
+  }
+  res.writeHead(200, headers);
+  if (useGzip) {
+    const gzip = zlib.createGzip();
+    gzip.pipe(res);
+    res.sseGzip = gzip;
+    gzip.write('retry: 2000\n\n');
+    gzip.flush(zlib.constants.Z_SYNC_FLUSH);
+  } else {
+    res.write('retry: 2000\n\n');
+  }
   room.sse.set(playerId, res);
+  room.historyCursors.delete(playerId);
   const player = room.players.get(playerId);
   if (player) {
     player.connected = true;
@@ -3305,13 +3401,24 @@ function handleEvents(req, res, query) {
   sendEvent(res, 'state', buildState(room, playerId));
 
   const heartbeat = setInterval(() => {
-    if (!res.writableEnded) {
+    if (res.writableEnded) return;
+    if (res.sseGzip) {
+      res.sseGzip.write(': ping\n\n');
+      res.sseGzip.flush(zlib.constants.Z_SYNC_FLUSH);
+    } else {
       res.write(': ping\n\n');
     }
   }, 25000);
 
   req.on('close', () => {
     clearInterval(heartbeat);
+    if (res.sseGzip) {
+      try {
+        res.sseGzip.destroy();
+      } catch (error) {
+        // ignore
+      }
+    }
     if (room.sse.get(playerId) === res) {
       room.sse.delete(playerId);
     }
@@ -3387,6 +3494,18 @@ const server = http.createServer((req, res) => {
 
   if (req.method === 'GET' && pathname === '/api/events') {
     handleEvents(req, res, Object.fromEntries(parsed.searchParams.entries()));
+    return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/archives') {
+    const roomCode = normalizeRoomCode(parsed.searchParams.get('roomCode'));
+    const playerId = normalizePlayerId(parsed.searchParams.get('playerId'));
+    const room = rooms.get(roomCode);
+    if (!room || !room.players.has(playerId)) {
+      replyJson(res, 404, jsonError('房间或玩家不存在'));
+      return;
+    }
+    replyJson(res, 200, { ok: true, archives: room.roundArchives });
     return;
   }
 
