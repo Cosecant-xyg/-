@@ -724,8 +724,6 @@ function renderSeat(node, seat, viewerSeat, playerTotal) {
     const suffix = `×${seat.landlordEntitlement || 1}`;
     badgeBits.push(`<span class="badge landlord">地主${suffix}</span>`);
   }
-  if (seat.markerCount > 0) badgeBits.push(`<span class="badge marker">标记牌 ×${seat.markerCount}</span>`);
-  if (seat.finishedPosition) badgeBits.push(`<span class="badge finished">第 ${seat.finishedPosition} 出完</span>`);
   if (seat.connected) badgeBits.push('<span class="badge live">在线</span>');
   if (seat.isBot) badgeBits.push('<span class="badge bot">模拟</span>');
   if (seat.isYou) badgeBits.push('<span class="badge">你</span>');
@@ -855,12 +853,21 @@ function renderScoreBoard(room) {
     nameWrap.className = 'score-name-wrap';
     const name = document.createElement('span');
     name.className = 'score-name';
-    name.textContent = player.isYou ? `${player.name}（你）` : player.name;
+    const roleSuffix = player.isLandlord
+      ? `·地主${(player.landlordEntitlement || 1) >= 2 ? `×${player.landlordEntitlement}` : ''}`
+      : '';
+    name.textContent = `${player.name}${roleSuffix}${player.isYou ? '（你）' : ''}`;
+    const finish = document.createElement('span');
+    finish.className = 'score-finish';
+    const finishNumbers = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+    finish.textContent = player.finishedPosition
+      ? `第${finishNumbers[player.finishedPosition - 1] || player.finishedPosition}出完`
+      : '';
     const bombs = document.createElement('span');
     bombs.className = 'score-bombs';
     bombs.title = '本局打出的炸弹数';
     bombs.textContent = `💣 ${player.bombsPlayed || 0}`;
-    nameWrap.append(name, bombs);
+    nameWrap.append(name, finish, bombs);
     item.appendChild(nameWrap);
 
     if (showFormula) {
