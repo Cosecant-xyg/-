@@ -666,7 +666,7 @@ button:disabled {
 }
 
 .score-item.landlord .score-name::before {
-  content: '地主 · ';
+  content: '閸﹂瀵?璺?';
   color: var(--accent);
 }
 
@@ -1083,7 +1083,7 @@ button:disabled {
 }
 
 .card.back::after {
-  content: '牌';
+  content: '閻?;
   color: rgba(255, 255, 255, 0.8);
   font-weight: 700;
   position: absolute;
@@ -1197,7 +1197,7 @@ button:disabled {
   }
 }
 
-/* ===== 2026-12-07 UI v2：桌面一屏布局 ===== */
+/* ===== 2026-12-07 UI v2閿涙碍顢戦棃顫鐏炲繐绔风仦鈧?===== */
 
 html,
 body {
@@ -1255,7 +1255,7 @@ body {
   min-height: 0;
 }
 
-/* 12 人局：11 个对手用 6+5 两行紧凑布局，避免单行压缩到不可读。 */
+/* 12 娴滃搫鐪敍?1 娑擃亜顕幍瀣暏 6+5 娑撱倛顢戠槐褍鍣剧敮鍐ㄧ湰閿涘矂浼╅崗宥呭礋鐞涘苯甯囩紓鈺佸煂娑撳秴褰茬拠姹団偓?*/
 .opponents.many {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2075,7 +2075,7 @@ body {
   }
 }
 
-/* ---- 卡面：左上角牌面/花色，中央单花色，右下角倒置牌面 ---- */
+/* ---- 閸楋繝娼伴敍姘箯娑撳﹨顫楅悧宀勬桨/閼鸿精澹婇敍灞艰厬婢额喖宕熼懞杈閿涘苯褰告稉瀣潡閸婃帞鐤嗛悧宀勬桨 ---- */
 .card-face-center {
   font-size: clamp(13px, 1.45vw, 18px);
   line-height: 1;
@@ -2122,7 +2122,7 @@ body {
   font-size: 11px;
 }
 
-/* ---- 记牌板：方块铺满从牌面到计数之间的宽度 ---- */
+/* ---- 鐠佹壆澧濋弶鍖＄窗閺傜懓娼￠柧鐑樺姬娴犲海澧濋棃銏犲煂鐠佲剝鏆熸稊瀣？閻ㄥ嫬顔旀惔?---- */
 .counter-row {
   grid-template-columns: 24px minmax(0, 1fr) 42px;
   gap: 5px;
@@ -2147,7 +2147,7 @@ body {
   font-weight: 900;
 }
 
-/* ---- 当前操作玩家高亮 ---- */
+/* ---- 瑜版挸澧犻幙宥勭稊閻溾晛顔嶆妯瑰瘨 ---- */
 .seat-panel.active-turn {
   border-color: rgba(239, 195, 95, 0.95);
   box-shadow: 0 0 0 2px rgba(239, 195, 95, 0.32), var(--shadow);
@@ -2190,7 +2190,7 @@ body {
   background: rgba(239, 195, 95, 0.09);
 }
 
-/* ---- 中央调试面板：入口右上角，展开占右半区 ---- */
+/* ---- 娑擃厼銇庣拫鍐槸闂堛垺婢橀敍姘弳閸欙絽褰告稉濠咁潡閿涘苯鐫嶅鈧崡鐘插礁閸楀﹤灏?---- */
 .center-column {
   gap: 6px;
   position: relative;
@@ -2240,7 +2240,7 @@ body {
   min-height: 0;
 }
 
-/* ---- 右侧地主牌折叠 ---- */
+/* ---- 閸欏厖鏅堕崷棰佸瘜閻楀本濮岄崣?---- */
 .sidebar-head {
   display: flex;
   align-items: center;
@@ -2270,7 +2270,7 @@ body {
   display: none;
 }
 
-/* ---- AI 托管条固定占位，避免手牌区上移 ---- */
+/* ---- AI 閹垫顓搁弶鈥虫祼鐎规艾宕版担宥忕礉闁灝鍘ら幍瀣閸栬桨绗傜粔?---- */
 .hand-head {
   min-height: 146px;
 }
@@ -2314,7 +2314,7 @@ body {
   min-height: 30px;
 }
 
-/* ---- 手牌检视 / AI 推荐 / 12 人计分双栏 ---- */
+/* ---- 閹靛澧濆Λ鈧憴?/ AI 閹恒劏宕?/ 12 娴滈缚顓搁崚鍡楀蓟閺?---- */
 .hand-area {
   --hand-side-left: 118px;
   --hand-side-width: min(190px, 21vw);
@@ -2323,7 +2323,7 @@ body {
   padding-top: 0;
 }
 
-/* 手牌区左侧信息列：标题、托管/推荐开关、已选牌提示自上而下排列。 */
+/* 閹靛澧濋崠鍝勪箯娓氀備繆閹垰鍨敍姘垼妫版ǜ鈧焦澧粻?閹恒劏宕樺鈧崗鐐解偓浣稿嚒闁澧濋幓鎰仛閼奉亙绗傞懓灞肩瑓閹烘帒鍨妴?*/
 .hand-head > :first-child {
   position: absolute;
   left: 10px;
@@ -2481,7 +2481,7 @@ body {
   }
 }
 
-/* ---- 规则 / 历史对局弹窗 ---- */
+/* ---- 鐟欏嫬鍨?/ 閸樺棗褰剁€电懓鐪鍦崶 ---- */
 .modal-layer {
   position: fixed;
   inset: 0;
@@ -2668,7 +2668,7 @@ body {
 }
 
 
-/* 2026-12: 模块化新增 UI */
+/* 2026-12: 濡€虫健閸栨牗鏌婃晶?UI */
 .top-left {
   display: flex;
   align-items: center;
@@ -2889,5 +2889,380 @@ body {
   }
   .scoreboard-cards {
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
+
+/* ---- AI 瀵ら缚顔呴懛顏勫З闁鑵?/ 缁€鑲╁⒖ / 閸樺棗褰剁紒鐔活吀 / 閻愮鑴婇弫?---- */
+.hand-recommend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.auto-select-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.auto-select-label input {
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+#autoplayBar {
+  transition: left 180ms ease;
+}
+
+.hand-area.recommend-off #autoplayBar {
+  left: var(--hand-side-left);
+}
+
+.hand-area {
+  --hand-gift-width: min(210px, 23vw);
+}
+
+.gift-panel {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 6;
+  width: var(--hand-gift-width);
+  height: 148px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid rgba(239, 195, 95, 0.45);
+  border-radius: 8px;
+  background: rgba(10, 18, 24, 0.96);
+  box-shadow: var(--shadow);
+}
+
+.hand-area.inspect-open .gift-panel {
+  right: calc(10px + min(230px, 25vw) + 6px);
+}
+
+.gift-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+
+.gift-head .hand-side-title {
+  margin: 0;
+}
+
+.gift-score {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gift-targets {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  min-height: 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 1px;
+}
+
+.gift-target {
+  flex: 0 0 auto;
+  max-width: 84px;
+  overflow: hidden;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gift-target.selected {
+  border-color: var(--accent);
+  background: rgba(239, 195, 95, 0.18);
+  color: var(--accent);
+}
+
+.gift-list {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 3px;
+  min-height: 0;
+}
+
+.gift-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 1px 3px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.gift-item.selected {
+  border-color: var(--accent);
+  background: rgba(239, 195, 95, 0.18);
+}
+
+.gift-item.disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.gift-icon {
+  flex: 0 0 auto;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.gift-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gift-price {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gift-foot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding-top: 2px;
+  border-top: 1px solid var(--line);
+}
+
+.gift-selection {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gift-send-btn {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: 10px;
+}
+
+.gift-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.score-name-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.score-name-wrap .score-name {
+  flex: 1 1 auto;
+}
+
+.score-bombs {
+  flex: 0 0 42px;
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.score-item.you .score-bombs {
+  color: var(--accent);
+}
+
+.history-modal-foot {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.history-modal-foot .history-pager {
+  justify-self: start;
+}
+
+.history-stats {
+  justify-self: center;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-modal-foot #historyExportBtn {
+  justify-self: end;
+}
+
+.gift-animation-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gift-fly {
+  position: fixed;
+  z-index: 302;
+  font-size: 34px;
+  line-height: 1;
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.45));
+  transform: translate(-50%, -50%);
+}
+
+.gift-score-float {
+  position: fixed;
+  z-index: 303;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  animation: gift-score-float 1s ease-out forwards;
+}
+
+.gift-score-float.negative {
+  color: var(--danger);
+}
+
+.gift-score-float.positive {
+  color: var(--accent-2);
+}
+
+.gift-splat {
+  position: fixed;
+  z-index: 301;
+  width: 1px;
+  height: 1px;
+  transform: translate(-50%, -50%);
+}
+
+.gift-splat-core {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  font-size: 28px;
+  animation: gift-splat-core 650ms ease-out forwards;
+}
+
+.gift-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  animation: gift-particle 700ms ease-out forwards;
+}
+
+.gift-splat.messy .gift-splat-core {
+  animation-name: gift-splat-messy;
+}
+
+.gift-received {
+  animation: gift-received 650ms ease-out;
+}
+
+@keyframes gift-score-float {
+  0% { opacity: 0; translate: 0 8px; }
+  20% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -26px; }
+}
+
+@keyframes gift-splat-core {
+  0% { opacity: 0; transform: scale(0.4) rotate(-18deg); }
+  35% { opacity: 1; transform: scale(1.35) rotate(8deg); }
+  100% { opacity: 0; transform: scale(1.05) rotate(20deg); }
+}
+
+@keyframes gift-splat-messy {
+  0% { opacity: 0; transform: scale(0.3) rotate(-25deg); }
+  30% { opacity: 1; transform: scale(1.55) rotate(10deg); }
+  100% { opacity: 0; transform: scale(1.1) rotate(28deg); }
+}
+
+@keyframes gift-particle {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.25); }
+}
+
+@keyframes gift-received {
+  0%, 100% { filter: none; }
+  35% { filter: brightness(1.45) saturate(1.3); }
+}
+
+@media (max-width: 1000px) {
+  .hand-area {
+    --hand-gift-width: min(200px, 34vw);
+  }
+
+  .hand-area.inspect-open .gift-panel {
+    right: calc(10px + min(180px, 42vw) + 6px);
+  }
+
+  .gift-panel {
+    height: 148px;
+  }
+
+  .history-modal-foot {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 6px;
+  }
+
+  .history-stats {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: start;
+    white-space: normal;
+  }
+
+  .history-modal-foot .history-pager {
+    grid-row: 2;
+  }
+
+  .history-modal-foot #historyExportBtn {
+    grid-row: 2;
   }
 }

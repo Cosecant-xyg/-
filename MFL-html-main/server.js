@@ -32,6 +32,16 @@ const AUTO_PLAY_DELAY_MS = 3000;
 const AUTO_RESTART_DELAY_MS = 5000;
 const AUTO_PLAY_PHASES = new Set(['landlordAssignment', 'landlordCardSelection', 'firstPlayerSelection', 'playing']);
 
+// 礼物价格由服务端校验，客户端只负责展示；分数在投掷者/接收者之间转账。
+const GIFT_ITEMS = {
+  egg: { id: 'egg', name: '臭鸡蛋', price: 1 },
+  tomato: { id: 'tomato', name: '烂番茄', price: 10 },
+  flower: { id: 'flower', name: '鲜花', price: 100 },
+  silver: { id: 'silver', name: '白银', price: 1000 },
+  gold: { id: 'gold', name: '黄金', price: 1000000 },
+  diamond: { id: 'diamond', name: '钻石', price: 1000000000 },
+};
+
 const GAME_MODES = {
   classic3: {
     id: 'classic3',
@@ -304,8 +314,11 @@ function createRoom(code, modeId = 'classic3') {
     roundScore: BASE_SCORE,
     roundStartScores: Array(mode.playerCount).fill(INITIAL_SCORE),
     cardsPlayed: Array(mode.playerCount).fill(0),
+    bombsPlayed: Array(mode.playerCount).fill(0),
     multiplier: 1,
     bombCount: 0,
+    giftSeq: 0,
+    giftEvents: [],
     landlordMarkerTotal: 0,
     landlordWinNeed: 0,
     farmerWinNeed: 0,
@@ -660,6 +673,7 @@ function archiveRound(room) {
           roundStartScore: participated ? settlement.startScores[seat] : (player ? player.score : INITIAL_SCORE),
           roundDelta: participated ? settlement.deltas[seat] : null,
           cardsPlayed: participated ? settlement.cardsPlayed[seat] : (room.cardsPlayed[seat] || 0),
+          bombsPlayed: room.bombsPlayed[seat] || 0,
           finishBonus: participated ? settlement.finishBonus[seat] : 0,
           remainingCards: (room.hands[seat] || []).length,
           finishedPosition: room.finishedOrder.includes(seat)
@@ -1468,6 +1482,7 @@ function makeRound(room) {
     return player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE;
   });
   room.cardsPlayed = Array(seatCount).fill(0);
+  room.bombsPlayed = Array(seatCount).fill(0);
   room.currentCombo = null;
   room.currentCards = [];
   room.playedCards = [];
@@ -1573,6 +1588,7 @@ function resetToWaiting(room) {
   room.currentCards = [];
   room.playedCards = [];
   room.cardsPlayed = Array(seatCount).fill(0);
+  room.bombsPlayed = Array(seatCount).fill(0);
   room.roundStartScores = room.seats.map((playerId) => {
     const player = playerId ? room.players.get(playerId) : null;
     return player && Number.isFinite(player.score) ? player.score : INITIAL_SCORE;
@@ -1734,6 +1750,7 @@ function commitPlay(room, player, cards, combo) {
   });
   if (combo.type === 'bomb') {
     room.bombCount += 1;
+    room.bombsPlayed[seat] = (room.bombsPlayed[seat] || 0) + 1;
     pushHistory(
       room,
       `${combo.label} 触发 ×${formatScore(scoreEffect.factor)}，当前倍率 x${formatScore(room.multiplier)}，本局总分 ${formatScore(room.roundScore)}`,
@@ -2252,6 +2269,7 @@ function buildState(room, viewerId) {
       roundStartScore: participated ? settlement.startScores[settlementSeat] : score,
       roundDelta: participated ? settlement.deltas[settlementSeat] : null,
       cardsPlayed: participated ? settlement.cardsPlayed[settlementSeat] : (room.cardsPlayed[seat] || 0),
+      bombsPlayed: room.bombsPlayed[seat] || 0,
       finishBonus: participated ? settlement.finishBonus[settlementSeat] : 0,
     };
   });
@@ -2400,6 +2418,7 @@ function buildState(room, viewerId) {
     chatMessages: room.chatMessages.slice(),
     history: room.history.slice(-200),
     roundArchives: room.roundArchives.slice(),
+    giftEvents: room.giftEvents.slice(-20),
   };
 }
 
@@ -2730,6 +2749,62 @@ async function handleAction(req, res) {
       pushChatMessage(room, player, text);
       replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
       broadcast(room);
+      return;
+    }
+
+    if (action === 'gift') {
+      if (body.targetSeat === null || body.targetSeat === undefined || body.targetSeat === '') {
+        replyJson(res, 400, jsonError('请选择礼物接收者'));
+        return;
+      }
+      const targetSeat = Number(body.targetSeat);
+      const itemId = String(body.itemId || '');
+      const item = Object.prototype.hasOwnProperty.call(GIFT_ITEMS, itemId)
+        ? GIFT_ITEMS[itemId]
+        : null;
+      if (!item || !Number.isFinite(item.price)) {
+        replyJson(res, 400, jsonError('礼物不存在'));
+        return;
+      }
+      if (!Number.isInteger(targetSeat) || targetSeat === seat) {
+        replyJson(res, 400, jsonError('请选择其他玩家作为礼物接收者'));
+        return;
+      }
+      const targetId = room.seats[targetSeat];
+      const target = targetId ? room.players.get(targetId) : null;
+      if (!target) {
+        replyJson(res, 409, jsonError('接收者不在房间内'));
+        return;
+      }
+      const senderScore = Number.isFinite(player.score) ? player.score : INITIAL_SCORE;
+      if (senderScore < item.price) {
+        replyJson(res, 409, jsonError(`分数不足，${item.name}需要 ${formatScore(item.price)} 分`));
+        return;
+      }
+      player.score = senderScore - item.price;
+      target.score = (Number.isFinite(target.score) ? target.score : INITIAL_SCORE) + item.price;
+      room.giftSeq += 1;
+      const gift = {
+        id: `gift-${Date.now()}-${room.giftSeq}`,
+        fromSeat: seat,
+        fromName: player.name,
+        toSeat: targetSeat,
+        toName: target.name,
+        itemId: item.id,
+        itemName: item.name,
+        price: item.price,
+        ts: Date.now(),
+      };
+      room.giftEvents.push(gift);
+      if (room.giftEvents.length > 20) room.giftEvents.shift();
+      pushHistory(
+        room,
+        `${player.name} 向 ${target.name} 投掷了 ${item.name}（${formatScore(item.price)} 分）`,
+        { type: 'gift', ...gift },
+      );
+      replyJson(res, 200, { ok: true, state: buildState(room, playerId) });
+      broadcast(room);
+      broadcastRoomEvent(room, 'gift', gift);
       return;
     }
 
