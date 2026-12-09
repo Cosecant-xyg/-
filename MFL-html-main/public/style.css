@@ -665,11 +665,6 @@ button:disabled {
   border-color: rgba(239, 195, 95, 0.42);
 }
 
-.score-item.landlord .score-name::before {
-  content: '地主 · ';
-  color: var(--accent);
-}
-
 .score-name {
   min-width: 0;
   overflow: hidden;
@@ -3104,6 +3099,15 @@ body {
 .score-bombs {
   flex: 0 0 42px;
   color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.score-finish {
+  flex: 0 0 44px;
+  color: var(--accent);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
   text-align: right;
