@@ -1,9 +1,0 @@
-.git
-.gitignore
-node_modules
-test
-tools
-start.ps1
-Dockerfile
-.dockerignore
-*.log
