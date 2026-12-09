@@ -84,9 +84,25 @@ function archiveEvents(archive) {
   return (archive?.events || []).filter((entry) => entry && entry.event);
 }
 
+function renderHistoryStats(archives) {
+  const node = document.getElementById('historyStats');
+  if (!node) return;
+  const total = archives.length;
+  if (!total) {
+    node.textContent = '暂无统计';
+    return;
+  }
+  const landlordWins = archives.filter((archive) => archive.winnerCamp === 'landlord').length;
+  const farmerWins = archives.filter((archive) => archive.winnerCamp === 'farmer').length;
+  const rate = (wins) => `${(wins / total * 100).toFixed(1)}%`;
+  node.textContent = `地主胜率 ${rate(landlordWins)}（${landlordWins}/${total}） · `
+    + `农民胜率 ${rate(farmerWins)}（${farmerWins}/${total}）`;
+}
+
 function renderHistoryModal() {
   if (!state.room) return;
   const archives = (state.room.roundArchives || []).slice().sort((a, b) => a.round - b.round);
+  renderHistoryStats(archives);
   historyModalScroll.innerHTML = '';
   if (!archives.length) {
     historyPageLabel.textContent = '暂无已结束对局';

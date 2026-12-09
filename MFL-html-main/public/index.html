@@ -71,6 +71,7 @@
     <main class="game-shell hidden" id="gameShell">
       <div class="deal-animation-layer hidden" id="dealAnimationLayer" aria-hidden="true"></div>
       <div class="bomb-animation-layer hidden" id="bombAnimationLayer" aria-hidden="true"></div>
+      <div class="gift-animation-layer hidden" id="giftAnimationLayer" aria-hidden="true"></div>
 
       <div class="opponents" id="opponents"></div>
 
@@ -187,12 +188,30 @@
         </div>
         <div class="hand" id="hand"></div>
         <div class="hand-recommend hidden" id="handRecommend" aria-live="polite">
-          <div class="hand-side-title">AI 建议</div>
+          <div class="hand-side-title hand-recommend-head">
+            <span>AI 建议</span>
+            <label class="auto-select-label">
+              <input id="autoSelectRecommend" type="checkbox" />
+              自动选中建议手牌
+            </label>
+          </div>
           <div class="hand-recommend-body" id="handRecommendBody"></div>
         </div>
         <div class="hand-inspect hidden" id="handInspect">
           <div class="hand-side-title">手牌检视</div>
           <div class="hand-inspect-grid" id="handInspectGrid"></div>
+        </div>
+        <div class="gift-panel hidden" id="giftPanel" aria-label="赠送礼物">
+          <div class="gift-head">
+            <span class="hand-side-title">赠送礼物</span>
+            <span class="gift-score" id="giftScore">我的分数 0</span>
+          </div>
+          <div class="gift-targets" id="giftTargets"></div>
+          <div class="gift-list" id="giftList"></div>
+          <div class="gift-foot">
+            <span class="gift-selection" id="giftSelection">未选择</span>
+            <button class="small-btn gift-send-btn" id="giftSendBtn" type="button">投掷</button>
+          </div>
         </div>
         <button class="small-btn hand-inspect-toggle hidden" id="handInspectToggle" type="button">检视手牌：关</button>
       </section>
@@ -238,6 +257,7 @@
             <button class="small-btn" id="historyPrevBtn" type="button">上一局</button>
             <button class="small-btn" id="historyNextBtn" type="button">下一局</button>
           </div>
+          <div class="history-stats" id="historyStats">暂无统计</div>
           <button class="small-btn" id="historyExportBtn" type="button">导出本轮对局</button>
         </div>
       </div>

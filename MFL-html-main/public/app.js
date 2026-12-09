@@ -27,6 +27,10 @@ const state = {
   autoPlayDeadline: 0,
   autoPlaySignature: '',
   recommendEnabled: false,
+  autoSelectRecommend: false,
+  autoSelectKey: '',
+  giftTargetSeat: null,
+  giftItemId: null,
   recommendation: null,
   recommendLoading: false,
   recommendSeq: 0,
@@ -41,6 +45,15 @@ const API_BASE = (() => {
   const origin = location.origin;
   return origin && origin !== 'null' ? origin : 'http://localhost:3000';
 })();
+
+const GIFTS = [
+  { id: 'egg', name: '臭鸡蛋', price: 1, icon: '🥚' },
+  { id: 'tomato', name: '烂番茄', price: 10, icon: '🍅' },
+  { id: 'flower', name: '鲜花', price: 100, icon: '🌹' },
+  { id: 'silver', name: '白银', price: 1000, icon: '🥈' },
+  { id: 'gold', name: '黄金', price: 1000000, icon: '🥇' },
+  { id: 'diamond', name: '钻石', price: 1000000000, icon: '💎' },
+];
 
 const roomInput = $('roomInput');
 const nameInput = $('nameInput');
@@ -122,9 +135,17 @@ const hand = $('hand');
 const handHint = $('handHint');
 const handRecommend = $('handRecommend');
 const handRecommendBody = $('handRecommendBody');
+const autoSelectRecommend = $('autoSelectRecommend');
 const handInspect = $('handInspect');
 const handInspectGrid = $('handInspectGrid');
 const handInspectToggle = $('handInspectToggle');
+const giftPanel = $('giftPanel');
+const giftScore = $('giftScore');
+const giftTargets = $('giftTargets');
+const giftList = $('giftList');
+const giftSelection = $('giftSelection');
+const giftSendBtn = $('giftSendBtn');
+const giftAnimationLayer = $('giftAnimationLayer');
 const myChatBubble = $('myChatBubble');
 const actionBar = $('actionBar');
 const actionTip = $('actionTip');
@@ -142,7 +163,9 @@ function loadSaved() {
   const savedDebug = localStorage.getItem('ddz_debug') === '1';
   const savedTestMode = localStorage.getItem('ddz_testmode') === '1';
   state.recommendEnabled = localStorage.getItem('ddz_recommend') === '1';
+  state.autoSelectRecommend = localStorage.getItem('ddz_autoselect') === '1';
   state.handInspectEnabled = localStorage.getItem('ddz_inspect') === '1';
+  if (autoSelectRecommend) autoSelectRecommend.checked = state.autoSelectRecommend;
   if (savedName) nameInput.value = savedName;
   if (savedRoom) roomInput.value = savedRoom;
   if ([...modeInput.options].some((option) => option.value === savedMode)) modeInput.value = savedMode;
@@ -826,11 +849,19 @@ function renderScoreBoard(room) {
   for (const player of players) {
     const item = document.createElement('div');
     item.className = `score-item${player.isYou ? ' you' : ''}${player.isLandlord ? ' landlord' : ''}${player.seat === activeSeat ? ' active-turn' : ''}`;
+    item.dataset.seat = String(player.seat);
 
+    const nameWrap = document.createElement('div');
+    nameWrap.className = 'score-name-wrap';
     const name = document.createElement('span');
     name.className = 'score-name';
     name.textContent = player.isYou ? `${player.name}（你）` : player.name;
-    item.appendChild(name);
+    const bombs = document.createElement('span');
+    bombs.className = 'score-bombs';
+    bombs.title = '本局打出的炸弹数';
+    bombs.textContent = `💣 ${player.bombsPlayed || 0}`;
+    nameWrap.append(name, bombs);
+    item.appendChild(nameWrap);
 
     if (showFormula) {
       const formula = document.createElement('span');
@@ -1282,6 +1313,27 @@ function renderRecommendationBody() {
   handRecommendBody.appendChild(label);
 }
 
+function applyAutoRecommendation(force = false) {
+  if (!state.autoSelectRecommend || !state.room || !state.recommendation) return;
+  const recommendation = state.recommendation;
+  if (recommendation.action !== 'play' || !Array.isArray(recommendation.cards)) return;
+  const handIds = new Set((state.room.yourHand || []).map((card) => card.id));
+  const ids = recommendation.cards.map((card) => card.id).filter((id) => handIds.has(id));
+  if (!ids.length) return;
+  const key = `${state.recommendKey}|${ids.slice().sort().join(',')}`;
+  if (!force && state.autoSelectKey === key) return;
+  state.autoSelectKey = key;
+  const same = ids.length === state.selectedIds.size
+    && ids.every((id) => state.selectedIds.has(id));
+  if (same) return;
+  state.selectedIds = new Set(ids);
+  renderHand(state.room.yourHand || []);
+  // 延后到当前渲染结束，避免在 render() 内部递归。
+  window.setTimeout(() => {
+    if (state.room) schedulePreview();
+  }, 0);
+}
+
 async function requestRecommendation(room, signature) {
   const seq = state.recommendSeq + 1;
   state.recommendSeq = seq;
@@ -1306,6 +1358,7 @@ async function requestRecommendation(room, signature) {
     state.recommendation = data.recommendation || null;
     state.recommendLoading = false;
     renderRecommendationBody();
+    applyAutoRecommendation();
   } catch (error) {
     if (seq === state.recommendSeq) {
       state.recommendLoading = false;
@@ -1320,11 +1373,13 @@ function renderRecommendation(room, force = false) {
   recommendToggle.classList.toggle('hidden', !inRoom);
   recommendToggle.textContent = state.recommendEnabled ? 'AI建议：开' : 'AI建议：关';
   recommendToggle.classList.toggle('selected', state.recommendEnabled);
+  handArea.classList.toggle('recommend-off', !inRoom || !state.recommendEnabled);
   if (!inRoom || !state.recommendEnabled) {
     handRecommend.classList.add('hidden');
     state.recommendation = null;
     state.recommendLoading = false;
     state.recommendKey = '';
+    state.autoSelectKey = '';
     return;
   }
   handRecommend.classList.remove('hidden');
@@ -1359,6 +1414,7 @@ function renderHandInspect(room) {
   handInspectToggle.textContent = state.handInspectEnabled ? '检视手牌：开' : '检视手牌：关';
   handInspectToggle.classList.toggle('selected', state.handInspectEnabled);
   handInspect.classList.toggle('hidden', !inRoom || !state.handInspectEnabled);
+  handArea.classList.toggle('inspect-open', inRoom && state.handInspectEnabled);
   if (!inRoom || !state.handInspectEnabled) return;
 
   const counts = {};
@@ -1387,6 +1443,160 @@ function renderHandInspect(room) {
     }
     handInspectGrid.appendChild(col);
   }
+}
+
+function renderGiftPanel(room) {
+  if (!giftPanel) return;
+  const inRoom = Boolean(room && room.viewerSeat >= 0);
+  giftPanel.classList.toggle('hidden', !inRoom);
+  if (!inRoom) return;
+  const me = room.players?.[room.viewerSeat];
+  const myScore = Number.isFinite(me?.score) ? me.score : 0;
+  giftScore.textContent = `我的分数 ${formatScore(myScore)}`;
+  const targets = (room.players || []).filter(
+    (player) => player && !player.empty && player.seat !== room.viewerSeat,
+  );
+  if (!targets.some((player) => player.seat === state.giftTargetSeat)) {
+    state.giftTargetSeat = null;
+  }
+  giftTargets.innerHTML = '';
+  for (const player of targets) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `gift-target${player.seat === state.giftTargetSeat ? ' selected' : ''}`;
+    button.title = player.isBot ? `${player.name}（AI）` : player.name;
+    button.textContent = player.name;
+    button.addEventListener('click', () => {
+      state.giftTargetSeat = player.seat;
+      renderGiftPanel(state.room);
+    });
+    giftTargets.appendChild(button);
+  }
+
+  const gift = GIFTS.find((item) => item.id === state.giftItemId) || null;
+  giftList.innerHTML = '';
+  for (const item of GIFTS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const affordable = myScore >= item.price;
+    button.className = `gift-item${item.id === state.giftItemId ? ' selected' : ''}${affordable ? '' : ' disabled'}`;
+    button.disabled = !affordable;
+    button.title = affordable ? `${item.name}（${formatScore(item.price)} 分）` : '分数不足';
+    const icon = document.createElement('span');
+    icon.className = 'gift-icon';
+    icon.textContent = item.icon;
+    const name = document.createElement('span');
+    name.className = 'gift-name';
+    name.textContent = item.name;
+    const price = document.createElement('span');
+    price.className = 'gift-price';
+    price.textContent = formatScore(item.price);
+    button.append(icon, name, price);
+    button.addEventListener('click', () => {
+      state.giftItemId = item.id;
+      renderGiftPanel(state.room);
+    });
+    giftList.appendChild(button);
+  }
+
+  const target = targets.find((player) => player.seat === state.giftTargetSeat) || null;
+  const canSend = Boolean(target && gift && myScore >= gift.price);
+  giftSelection.textContent = target && gift
+    ? `→ ${target.name} · ${gift.name}（${formatScore(gift.price)} 分）`
+    : '请选择玩家和礼物';
+  giftSendBtn.disabled = !canSend;
+  giftSendBtn.textContent = target && gift && !canSend ? '分数不足' : '投掷';
+  giftSendBtn.onclick = () => {
+    if (!canSend) return;
+    sendAction('gift', { targetSeat: state.giftTargetSeat, itemId: state.giftItemId });
+  };
+}
+
+function giftSeatAnchor(seat) {
+  if (seat === state.room?.viewerSeat) return handArea;
+  return document.querySelector(`#opponents .seat-panel[data-seat="${seat}"]`)
+    || document.querySelector(`#scoreBoard .score-item[data-seat="${seat}"]`)
+    || centerPanel;
+}
+
+function giftFloat(text, rect, kind) {
+  const node = document.createElement('div');
+  node.className = `gift-score-float ${kind}`;
+  node.textContent = text;
+  node.style.left = `${rect.left + rect.width / 2}px`;
+  node.style.top = `${rect.top + rect.height * 0.28}px`;
+  giftAnimationLayer.appendChild(node);
+  window.setTimeout(() => node.remove(), 1050);
+}
+
+function giftSplat(rect, itemId) {
+  const isMessy = itemId === 'egg' || itemId === 'tomato';
+  const wrap = document.createElement('div');
+  wrap.className = `gift-splat${isMessy ? ' messy' : ' sparkle'}`;
+  wrap.style.left = `${rect.left + rect.width / 2}px`;
+  wrap.style.top = `${rect.top + rect.height / 2}px`;
+  const core = document.createElement('span');
+  core.className = 'gift-splat-core';
+  core.textContent = isMessy ? '💥' : '✨';
+  wrap.appendChild(core);
+  const count = isMessy ? 10 : 6;
+  for (let index = 0; index < count; index += 1) {
+    const particle = document.createElement('span');
+    particle.className = 'gift-particle';
+    const angle = (Math.PI * 2 * index) / count + Math.random() * 0.4;
+    const distance = 22 + Math.random() * 30;
+    particle.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
+    particle.style.setProperty('--dy', `${Math.sin(angle) * distance}px`);
+    particle.style.background = isMessy
+      ? ['#f4c542', '#f28c28', '#d94841', '#f7e3a1'][index % 4]
+      : ['#f5d76e', '#fff4c2', '#b8e0ff'][index % 3];
+    wrap.appendChild(particle);
+  }
+  giftAnimationLayer.appendChild(wrap);
+  window.setTimeout(() => wrap.remove(), 900);
+}
+
+function playGiftAnimation(gift) {
+  if (!giftAnimationLayer || !gift || !state.room) return;
+  const from = giftSeatAnchor(gift.fromSeat);
+  const to = giftSeatAnchor(gift.toSeat);
+  if (!from || !to) return;
+  const fromRect = from.getBoundingClientRect();
+  const toRect = to.getBoundingClientRect();
+  const item = GIFTS.find((entry) => entry.id === gift.itemId) || GIFTS[0];
+  giftAnimationLayer.classList.remove('hidden');
+  const fly = document.createElement('div');
+  fly.className = 'gift-fly';
+  fly.textContent = item.icon;
+  fly.style.left = `${fromRect.left + fromRect.width / 2}px`;
+  fly.style.top = `${fromRect.top + fromRect.height / 2}px`;
+  giftAnimationLayer.appendChild(fly);
+  giftFloat(`-${formatScore(gift.price)} 分`, fromRect, 'negative');
+  const dx = (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
+  const dy = (toRect.top + toRect.height / 2) - (fromRect.top + fromRect.height / 2);
+  const lift = Math.max(48, Math.min(150, Math.abs(dx) * 0.18 + 48));
+  const duration = 900;
+  const animation = fly.animate([
+    { transform: 'translate(-50%, -50%) scale(0.65) rotate(0deg)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1.05) rotate(0deg)', opacity: 1, offset: 0.12 },
+    {
+      transform: `translate(calc(-50% + ${dx * 0.52}px), calc(-50% + ${dy * 0.52 - lift}px)) scale(1.12) rotate(180deg)`,
+      opacity: 1,
+      offset: 0.58,
+    },
+    {
+      transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.85) rotate(360deg)`,
+      opacity: 1,
+    },
+  ], { duration, easing: 'cubic-bezier(0.22, 0.72, 0.25, 1)' });
+  animation.onfinish = () => {
+    fly.remove();
+    giftFloat(`+${formatScore(gift.price)} 分`, toRect, 'positive');
+    giftSplat(toRect, gift.itemId);
+    to.classList.add('gift-received');
+    window.setTimeout(() => to.classList.remove('gift-received'), 700);
+    if (!giftAnimationLayer.children.length) giftAnimationLayer.classList.add('hidden');
+  };
 }
 
 function maybeShowTurnPrompt(room) {
@@ -1961,6 +2171,7 @@ function render() {
   renderHand(room.yourHand || [], animateDeal);
   renderRecommendation(room);
   renderHandInspect(room);
+  renderGiftPanel(room);
   renderActions(room);
   if (typeof renderRoomAdmin === 'function') renderRoomAdmin(room);
   if (typeof renderScoreboardModal === 'function') renderScoreboardModal(room);
@@ -2074,6 +2285,14 @@ function openStream() {
     }
     setJoinTip('已连接到房间');
     render();
+  });
+
+  source.addEventListener('gift', (event) => {
+    try {
+      playGiftAnimation(JSON.parse(event.data || '{}'));
+    } catch (error) {
+      // 礼物动画失败不影响对局。
+    }
   });
 
   source.addEventListener('left', () => {
@@ -2226,8 +2445,17 @@ autoPlayToggle.addEventListener('click', () => {
 recommendToggle.addEventListener('click', () => {
   state.recommendEnabled = !state.recommendEnabled;
   localStorage.setItem('ddz_recommend', state.recommendEnabled ? '1' : '0');
+  state.autoSelectKey = '';
   if (state.room) renderRecommendation(state.room, true);
 });
+if (autoSelectRecommend) {
+  autoSelectRecommend.addEventListener('change', () => {
+    state.autoSelectRecommend = autoSelectRecommend.checked;
+    localStorage.setItem('ddz_autoselect', state.autoSelectRecommend ? '1' : '0');
+    state.autoSelectKey = '';
+    if (state.autoSelectRecommend) applyAutoRecommendation(true);
+  });
+}
 handInspectToggle.addEventListener('click', () => {
   state.handInspectEnabled = !state.handInspectEnabled;
   localStorage.setItem('ddz_inspect', state.handInspectEnabled ? '1' : '0');
