@@ -9,6 +9,8 @@ const state = {
   archivesCount: null,
   historyBuf: [],
   historyBufRound: null,
+  historyRenderedRound: null,
+  historyRenderedCount: 0,
   selectedIds: new Set(),
   previewCombos: [],
   declaredKey: '',
@@ -371,6 +373,8 @@ function resetLocalRoom(message = '已退出房间') {
   state.archivesCount = null;
   state.historyBuf = [];
   state.historyBufRound = null;
+  state.historyRenderedRound = null;
+  state.historyRenderedCount = 0;
   state.selectedIds.clear();
   resetPreview(false);
   state.lastDealRound = 0;
@@ -1072,52 +1076,78 @@ function renderCardCounter(room) {
   }
 }
 
+function historyLineNode(entry) {
+  const event = entry.event;
+  const line = document.createElement('div');
+  line.className = `history-line ${event.type || ''}`;
+  line.title = new Date(entry.ts).toLocaleString();
+  if (event.type === 'setup') {
+    const [roles, groups] = setupEventLines(event);
+    line.innerHTML = `<b>${escapeHtml(roles.split('：')[0])}</b>：${escapeHtml(roles.split('：').slice(1).join('：'))}`
+      + `<br><b>${escapeHtml(groups.split('：')[0])}</b>：${escapeHtml(groups.split('：').slice(1).join('：'))}`;
+  } else if (event.type === 'aiPreference') {
+    line.textContent = aiPreferenceEventText(event);
+  } else if (event.type === 'play') {
+    line.innerHTML = `<b>${escapeHtml(event.name)}（${escapeHtml(event.role)}）</b>`
+      + `——${escapeHtml(event.comboLabel)}：${escapeHtml(event.cardText)}`;
+  } else if (event.type === 'lowCards') {
+    line.textContent = `${event.name}（${event.role}）剩余 ${event.count} 张牌`;
+  } else if (event.type === 'finish') {
+    line.textContent = `${event.role}-${event.name}-已出完牌`;
+  } else if (event.type === 'victory') {
+    line.textContent = `${event.camp}阵营胜利`;
+  } else {
+    line.textContent = entry.text || '';
+  }
+  return line;
+}
+
 function renderHistory(room) {
   const events = currentRoundEvents(room);
   const wasAtBottom = historyScroll.scrollHeight - historyScroll.scrollTop - historyScroll.clientHeight < 24;
   historyRoundLabel.textContent = `第 ${room.round} 局`;
-  historyScroll.innerHTML = '';
 
-  if (!events.length) {
-    const empty = document.createElement('div');
-    empty.className = 'history-empty';
-    empty.textContent = '本局还没有出牌记录';
-    historyScroll.appendChild(empty);
-  } else {
-    for (const entry of events) {
-      const event = entry.event;
-      const line = document.createElement('div');
-      line.className = `history-line ${event.type || ''}`;
-      line.title = new Date(entry.ts).toLocaleString();
-      if (event.type === 'setup') {
-        const [roles, groups] = setupEventLines(event);
-        line.innerHTML = `<b>${escapeHtml(roles.split('：')[0])}</b>：${escapeHtml(roles.split('：').slice(1).join('：'))}`
-          + `<br><b>${escapeHtml(groups.split('：')[0])}</b>：${escapeHtml(groups.split('：').slice(1).join('：'))}`;
-      } else if (event.type === 'aiPreference') {
-        line.textContent = aiPreferenceEventText(event);
-      } else if (event.type === 'play') {
-        line.innerHTML = `<b>${escapeHtml(event.name)}（${escapeHtml(event.role)}）</b>`
-          + `——${escapeHtml(event.comboLabel)}：${escapeHtml(event.cardText)}`;
-      } else if (event.type === 'lowCards') {
-        line.textContent = `${event.name}（${event.role}）剩余 ${event.count} 张牌`;
-      } else if (event.type === 'finish') {
-        line.textContent = `${event.role}-${event.name}-已出完牌`;
-      } else if (event.type === 'victory') {
-        line.textContent = `${event.camp}阵营胜利`;
-      } else {
-        line.textContent = entry.text || '';
-      }
-      historyScroll.appendChild(line);
-    }
+  // 换局或历史被重置时整体重建，其余情况只追加新行，避免每帧重建全部 DOM。
+  if (state.historyRenderedRound !== room.round || events.length < state.historyRenderedCount) {
+    historyScroll.innerHTML = '';
+    state.historyRenderedRound = room.round;
+    state.historyRenderedCount = 0;
   }
 
-  for (const hand of room.remainingHands || []) {
-    const line = document.createElement('div');
-    line.className = 'history-line remaining';
-    const cards = displaySortedCards(hand.cards || []).map((card) => cardDisplay(card)).join(' ');
-    line.innerHTML = `<b>${escapeHtml(hand.role)}-${escapeHtml(hand.name)}</b>`
-      + `-剩余 ${hand.cards.length} 张：${escapeHtml(cards)}`;
-    historyScroll.appendChild(line);
+  // 终局剩余牌行会随状态变化，整块重画；display:contents 让它不参与 flex 间距计算。
+  const oldTail = historyScroll.querySelector('.history-tail');
+  if (oldTail) oldTail.remove();
+
+  if (!events.length) {
+    if (!historyScroll.querySelector('.history-empty')) {
+      const empty = document.createElement('div');
+      empty.className = 'history-empty';
+      empty.textContent = '本局还没有出牌记录';
+      historyScroll.appendChild(empty);
+    }
+  } else {
+    const placeholder = historyScroll.querySelector('.history-empty');
+    if (placeholder) placeholder.remove();
+    for (const entry of events.slice(state.historyRenderedCount)) {
+      historyScroll.appendChild(historyLineNode(entry));
+    }
+    state.historyRenderedCount = events.length;
+  }
+
+  const remaining = room.remainingHands || [];
+  if (remaining.length) {
+    const tail = document.createElement('div');
+    tail.className = 'history-tail';
+    tail.style.display = 'contents';
+    for (const hand of remaining) {
+      const line = document.createElement('div');
+      line.className = 'history-line remaining';
+      const cards = displaySortedCards(hand.cards || []).map((card) => cardDisplay(card)).join(' ');
+      line.innerHTML = `<b>${escapeHtml(hand.role)}-${escapeHtml(hand.name)}</b>`
+        + `-剩余 ${hand.cards.length} 张：${escapeHtml(cards)}`;
+      tail.appendChild(line);
+    }
+    historyScroll.appendChild(tail);
   }
 
   saveHistoryBtn.disabled = room.phase !== 'ended';
@@ -2402,6 +2432,8 @@ async function joinRoom() {
     state.name = name;
     state.historyBuf = [];
     state.historyBufRound = null;
+    state.historyRenderedRound = null;
+    state.historyRenderedCount = 0;
     state.room = data.state;
     mergeHistory(state.room);
 
