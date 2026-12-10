@@ -731,32 +731,27 @@ function renderSeat(node, seat, viewerSeat, playerTotal) {
     return;
   }
   node.classList.remove('empty');
-  const badgeBits = [];
-  if (seat.isLandlord) {
-    const suffix = `×${seat.landlordEntitlement || 1}`;
-    badgeBits.push(`<span class="badge landlord">地主${suffix}</span>`);
-  }
-  if (seat.markerCount > 0) badgeBits.push(`<span class="badge marker">标记牌 ×${seat.markerCount}</span>`);
-  if (seat.finishedPosition) badgeBits.push(`<span class="badge finished">第 ${seat.finishedPosition} 出完</span>`);
-  if (seat.connected) badgeBits.push('<span class="badge live">在线</span>');
-  if (seat.isBot) badgeBits.push('<span class="badge bot">模拟</span>');
-  if (seat.isYou) badgeBits.push('<span class="badge">你</span>');
   const offset = (seat.seat - viewerSeat + playerTotal) % playerTotal;
-  const title = offset === 1 ? '下家' : (offset === playerTotal - 1 ? '上家' : `${offset} 位后`);
-  const bidText = state.room?.mode?.markerFlow ? '' : (seat.bid === null ? '未叫分' : `${seat.bid} 分`);
+  const positionText = offset === 1 ? '下家' : (offset === playerTotal - 1 ? '上家' : `${offset}位后`);
+  const roleText = seat.isLandlord
+    ? `地主${(seat.landlordEntitlement || 1) >= 2 ? `×${seat.landlordEntitlement}` : ''}`
+    : '农民';
+  const onlineText = seat.connected ? '在线' : '离线';
+  const identityText = seat.isBot ? 'AI' : '真人';
   const safeName = escapeHtml(seat.name);
   const chat = latestChatBySeat(seat.seat);
+  node.title = chat ? `${seat.name}：${chat.text}` : seat.name;
   node.innerHTML = `
-    <div class="seat-name">
-      <span>${title} · ${safeName}</span>
-      <span class="badge">${seat.cardCount} 张</span>
+    <div class="opponent-name" title="${safeName}">${safeName}</div>
+    <div class="opponent-line2">
+      <span class="opponent-position">${positionText}</span>
+      <span class="opponent-role${seat.isLandlord ? ' landlord' : ''}">${roleText}</span>
     </div>
-    <div class="seat-meta">
-      <span class="badge score-badge">${formatScore(seat.score)} 分</span>
-      ${bidText ? `<span class="badge">${bidText}</span>` : ''}
-      ${badgeBits.join('')}
+    <div class="opponent-line3">
+      <span class="opponent-online${seat.connected ? ' live' : ' offline'}">${onlineText}</span>
+      <span class="opponent-ai">${identityText}</span>
+      ${seat.isYou ? '<span class="opponent-you">你</span>' : ''}
     </div>
-    ${chat ? `<div class="chat-bubble seat-chat">${escapeHtml(chat.text)}</div>` : ''}
   `;
 }
 
@@ -866,13 +861,40 @@ function renderScoreBoard(room) {
     const nameWrap = document.createElement('div');
     nameWrap.className = 'score-name-wrap';
     const name = document.createElement('span');
-    name.className = 'score-name';
-    name.textContent = player.isYou ? `${player.name}（你）` : player.name;
+    name.className = `score-name${player.isLandlord ? ' landlord-name' : ''}`;
+    const nickname = document.createElement('span');
+    nickname.className = 'score-nickname';
+    nickname.textContent = player.name;
+    name.appendChild(nickname);
+    if (player.isLandlord) {
+      const role = document.createElement('span');
+      role.className = 'score-role';
+      role.textContent = `·地主${(player.landlordEntitlement || 1) >= 2 ? `×${player.landlordEntitlement}` : ''}`;
+      name.appendChild(role);
+    }
+    if (player.isYou) {
+      const you = document.createElement('span');
+      you.className = 'score-you';
+      you.textContent = '（你）';
+      name.appendChild(you);
+    }
+    const finish = document.createElement('span');
+    finish.className = 'score-finish';
+    if (player.finishedPosition) {
+      const finishRole = document.createElement('span');
+      finishRole.className = `score-finish-role${player.isLandlord ? ' landlord' : ''}`;
+      finishRole.textContent = player.isLandlord ? '地主' : '农民';
+      const finishRest = document.createElement('span');
+      finishRest.className = 'score-finish-rest';
+      finishRest.textContent = `·第${player.finishedPosition}出完`;
+      finish.append(finishRole, finishRest);
+    }
     const bombs = document.createElement('span');
-    bombs.className = 'score-bombs';
+    const bombCount = player.bombsPlayed || 0;
+    bombs.className = `score-bombs${bombCount >= 3 ? ' hot' : ''}`;
     bombs.title = '本局打出的炸弹数';
-    bombs.textContent = `💣 ${player.bombsPlayed || 0}`;
-    nameWrap.append(name, bombs);
+    bombs.textContent = `💣 ${bombCount}`;
+    nameWrap.append(name, finish, bombs);
     item.appendChild(nameWrap);
 
     if (showFormula) {
