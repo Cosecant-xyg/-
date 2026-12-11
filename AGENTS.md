@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-10（历史对局按需拉取 / 状态广播节流 / `state` 移除 `playedCards` / gzip 压缩 / `history` 增量下发 / 机器人出牌零延迟 / 历史面板增量渲染 / 顶部玩家区三行单行布局）
+**最近更新**：2026-12-11（新增 `godot/` Godot 4.3 全量移植：规则/AI/ENet 联网/桌面 UI 与测试）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -146,6 +146,7 @@ git push
 | `.gitattributes` | 文本统一 `eol=lf`，图片/xlsx 视为二进制 | 避免跨平台换行差异 |
 | `启动游戏.cmd` | **一键开服入口**：双击自动启动服务并打开局域网地址 | 关闭窗口停止服务 |
 | `scripts/start-game.ps1` | 一键开服脚本：检查 Node、在 18080 启动/复用服务、自动检测公网 IP、尝试添加防火墙入站规则、打印公网/局域网地址并打开浏览器 | `-Port` 端口；`-PublicIp` 手动指定公网地址；`-Ip` 内网地址；`-NoBrowser` 只启动不打开 |
+| `godot/` | **Godot 4.3 全量移植**：GDScript 服务器（ENet 联网）+ 桌面客户端（大厅/牌桌 UI），规则、AI、测试与网页版对齐 | 用 Godot 4.3 打开 `godot/project.godot`；测试：`godot --headless --path godot --script res://tests/run_tests.gd`（另有 `tests/run_net_tests.gd`、`tests/run_ui_tests.gd`） |
 
 ### 2.2 `MFL-html-main/` 服务端与前端
 

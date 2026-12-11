@@ -1,0 +1,119 @@
+{
+  "trainedAt": "2026-12-06T20:04:45.109Z",
+  "method": "card-counter features + role-specific value models + endgame planning + farmer blocking",
+  "weights": {
+    "landlord": {
+      "afterMoves": 12,
+      "cardsShed": 0.45,
+      "mainRank": 0.1,
+      "bomb": 24,
+      "highUsed": 1.5,
+      "breakBomb": 30,
+      "finish": 1000,
+      "teammatePass": 0,
+      "teammatePassMode": 0,
+      "threatThreshold": 2,
+      "bombOwnerThreshold": 4,
+      "bombOpponentThreshold": 1,
+      "pimcMaxCards": 8,
+      "pimcWorlds": 6,
+      "pimcCandidates": 4,
+      "valueWeight": 40,
+      "blockControl": 1,
+      "control": 0
+    },
+    "farmer": {
+      "afterMoves": 12,
+      "cardsShed": 0.45,
+      "mainRank": 0.1,
+      "bomb": 24,
+      "highUsed": 1.5,
+      "breakBomb": 15,
+      "finish": 1000,
+      "teammatePass": 0,
+      "teammatePassMode": 1,
+      "threatThreshold": 5,
+      "bombOwnerThreshold": 7,
+      "bombOpponentThreshold": 2,
+      "pimcMaxCards": 8,
+      "pimcWorlds": 6,
+      "pimcCandidates": 4,
+      "valueWeight": 0,
+      "blockControl": 1,
+      "control": 0
+    }
+  },
+  "modeWeights": {
+    "twelve6": {
+      "landlord": {
+        "valueWeight": 0,
+        "pimcMaxCards": 6,
+        "pimcWorlds": 8,
+        "pimcCandidates": 6,
+        "pimcCriticalOnly": false
+      },
+      "farmer": {
+        "valueWeight": 0,
+        "pimcMaxCards": 6,
+        "pimcWorlds": 4,
+        "pimcCandidates": 4,
+        "pimcCriticalOnly": true,
+        "endgameValueWeight": 100,
+        "endgameValueMaxCards": 6
+      }
+    },
+    "six3": {
+      "landlord": {
+        "pimcMaxCards": 8,
+        "pimcWorlds": 8,
+        "pimcCandidates": 6,
+        "pimcCriticalOnly": false
+      },
+      "farmer": {
+        "pimcMaxCards": 6,
+        "pimcWorlds": 8,
+        "pimcCandidates": 6
+      }
+    }
+  },
+  "metrics": {
+    "vsDefault": {
+      "landlordWR": 0.8635,
+      "farmerWR": 0.2785,
+      "gamesPerCamp": 2000
+    },
+    "selfPlay": {
+      "games": 10000,
+      "landlord": 7873,
+      "farmer": 2127,
+      "draw": 0,
+      "landlordRate": 0.7873,
+      "farmerRate": 0.2127,
+      "landlordCI": {
+        "low": 0.7791697975209547,
+        "high": 0.7952095489093206
+      },
+      "farmerCI": {
+        "low": 0.20479045109067937,
+        "high": 0.2208302024790453
+      },
+      "dragon": 1577,
+      "dragonRate": 0.1577,
+      "dragonLandlordRate": 0.7425491439441978,
+      "normal": 8423,
+      "normalLandlordRate": 0.795678499347026,
+      "avgTurns": 98.7437
+    },
+    "valueModels": {
+      "file": "value-model.json",
+      "landlordAccuracy": 0.764008350730689,
+      "farmerAccuracy": 0.7049996786838892
+    }
+  },
+  "notes": [
+    "card counter uses own hand + public played cards only",
+    "farmer valueWeight=0; farmer uses card-counter blockControl",
+    "self-play 5 batches x 2000 games",
+    "endgame: six3 landlord PIMC 8/8/6; six3 farmer PIMC 6/8/6; twelve6 landlord PIMC 6/8/6; twelve6 farmer critical PIMC 6/4/4 + value model <=6"
+  ]
+}
