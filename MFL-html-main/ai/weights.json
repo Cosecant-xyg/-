@@ -64,13 +64,13 @@
     },
     "six3": {
       "landlord": {
-        "pimcMaxCards": 8,
+        "pimcMaxCards": 10,
         "pimcWorlds": 8,
         "pimcCandidates": 6,
         "pimcCriticalOnly": false
       },
       "farmer": {
-        "pimcMaxCards": 6,
+        "pimcMaxCards": 8,
         "pimcWorlds": 8,
         "pimcCandidates": 6
       }
@@ -114,6 +114,7 @@
     "card counter uses own hand + public played cards only",
     "farmer valueWeight=0; farmer uses card-counter blockControl",
     "self-play 5 batches x 2000 games",
-    "endgame: six3 landlord PIMC 8/8/6; six3 farmer PIMC 6/8/6; twelve6 landlord PIMC 6/8/6; twelve6 farmer critical PIMC 6/4/4 + value model <=6"
+    "endgame: six3 landlord PIMC 10/8/6; six3 farmer PIMC 8/8/6; twelve6 landlord PIMC 6/8/6; twelve6 farmer critical PIMC 6/4/4 + value model <=6",
+    "2026-12-10 wide-coverage: six3 pimcMaxCards landlord 8->10, farmer 6->8; paired +2.75pp (800 deals, seed 94000000) / +1.69pp (800 deals, seed 95000000); twelve6 coverage 8/8 no gain (50.13%, 400 deals)"
   ]
 }

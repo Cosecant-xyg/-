@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/combo-engine.test.js && node test/bomb-cross.test.js && node test/ai.test.js && node test/policy-regression.test.js && node test/pimc.test.js && node test/value.test.js && node test/mode-config.test.js && node test/scoring.test.js && node test/finish-trick.test.js && node test/seats.test.js && node test/autoplay.test.js && node test/twelve-mode.test.js && node test/universal-ai.test.js && node test/endgame.test.js",
+    "test": "node test/combo-engine.test.js && node test/bomb-cross.test.js && node test/ai.test.js && node test/policy-regression.test.js && node test/pimc.test.js && node test/value.test.js && node test/mode-config.test.js && node test/scoring.test.js && node test/finish-trick.test.js && node test/seats.test.js && node test/autoplay.test.js && node test/twelve-mode.test.js && node test/universal-ai.test.js && node test/endgame.test.js && node test/decompose.test.js && node test/state-value.test.js",
     "probability": "node tools/bomb-probability.js 200000",
     "ai:train": "node ai/train.js --games=200 --generations=6 --mutants=6",
     "ai:tune": "node ai/tune-strategy.js --games=200",
@@ -19,6 +19,8 @@
     "ai:endgame-twelve": "node ai/train-endgame.js --modes=twelve6 --games=2000 --samples=4 --maxCards=8 --out=value-endgame-twelve.json",
     "ai:eval-endgame": "node ai/eval-endgame.js --modes=six3,twelve6 --games=300",
     "ai:eval-modes": "node ai/eval-modes.js",
+    "ai:eval-paired": "node ai/eval-paired.js",
+    "ai:state-value": "node ai/train-state-value.js --modes=six3,twelve6 --games=3000",
     "ai:eval-universal": "node ai/eval-universal.js",
     "ai:tune-twelve-farmer": "node ai/tune-twelve-farmer.js",
     "ai:train-universal": "node ai/train-universal.js",

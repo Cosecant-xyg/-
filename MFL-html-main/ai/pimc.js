@@ -2,6 +2,7 @@
 
 const { createDeck } = require('../server.js');
 const { observe, applyMove, applyPass, makeRng } = require('./simulator.js');
+const { extractStateFeatures, predictState } = require('./state-value.js');
 
 const MAX_ROLLOUT_TURNS = 400;
 
@@ -126,8 +127,63 @@ function cloneWorld(world) {
   };
 }
 
-function rollout(world, policy, myRole) {
+function totalRemaining(world) {
+  let total = 0;
+  for (const hand of world.hands) total += hand.length;
+  return total;
+}
+
+// 叶节点只需要公开信息 + 自己手牌，不调用 observe（省掉 legalMoves 生成）。
+function leafObservation(world, seat) {
+  const playedCounts = {};
+  for (const card of world.playedCards) {
+    playedCounts[card.rank] = (playedCounts[card.rank] || 0) + 1;
+  }
+  return {
+    seat,
+    role: world.roles[seat],
+    modeId: world.modeId,
+    playerCount: world.playerCount,
+    deckCount: world.deckCount,
+    hand: world.hands[seat].slice(),
+    players: world.hands.map((hand, index) => ({
+      seat: index,
+      role: world.roles[index],
+      count: hand.length,
+      finished: world.finished[index],
+      entitlement: world.entitlements[index],
+      markerCount: world.markerCounts[index],
+    })),
+    landlordWinNeed: world.landlordWinNeed,
+    farmerWinNeed: world.farmerWinNeed,
+    landlordFinishedMarkers: world.landlordFinishedMarkers,
+    farmerFinishedCount: world.farmerFinishedCount,
+    currentCombo: world.currentCombo,
+    currentCards: world.currentCards.slice(),
+    lastPlaySeat: world.lastPlaySeat,
+    turnSeat: world.turnSeat,
+    passCount: world.passCount,
+    playedCards: world.playedCards.slice(),
+    playedCounts,
+    finishedOrder: world.finishedOrder.slice(),
+  };
+}
+
+function leafScore(world, seat, model) {
+  const observation = leafObservation(world, seat);
+  const probability = predictState(model, extractStateFeatures(observation));
+  return probability * 2 - 1;
+}
+
+function rollout(world, policy, myRole, options = {}) {
+  const startTurns = world.turns;
+  const maxTurns = options.leafValue ? (options.leafMaxTurns || 20) : MAX_ROLLOUT_TURNS;
+  const leafTotalCards = options.leafValue ? (options.leafTotalCards || 24) : 0;
   while (!world.winnerCamp && world.turns < MAX_ROLLOUT_TURNS) {
+    if (options.leafValue && (world.turns - startTurns >= maxTurns
+      || (leafTotalCards && totalRemaining(world) <= leafTotalCards))) {
+      return leafScore(world, options.mySeat, options.leafValue);
+    }
     const seat = world.turnSeat;
     if (seat === null || seat === undefined) break;
     const observation = observe(world, seat);
@@ -146,7 +202,10 @@ function rollout(world, policy, myRole) {
       break;
     }
   }
-  if (!world.winnerCamp) return 0;
+  if (!world.winnerCamp) {
+    if (options.leafValue) return leafScore(world, options.mySeat, options.leafValue);
+    return 0;
+  }
   return world.winnerCamp === myRole ? 1 : -1;
 }
 
@@ -161,6 +220,9 @@ function evaluateCandidates({
   rolloutPolicy,
   worlds = 6,
   seed = null,
+  leafValue = null,
+  leafMaxTurns = 20,
+  leafTotalCards = 24,
 }) {
   if (!candidates.length) return null;
   const unseen = unseenCards(observation);
@@ -173,6 +235,12 @@ function evaluateCandidates({
   }
 
   const myRole = observation.role;
+  const rolloutOptions = {
+    leafValue,
+    leafMaxTurns,
+    leafTotalCards,
+    mySeat: observation.seat,
+  };
   const results = [];
   for (let order = 0; order < candidates.length; order += 1) {
     const move = candidates[order];
@@ -183,7 +251,7 @@ function evaluateCandidates({
         total -= 2;
         continue;
       }
-      total += rollout(copy, rolloutPolicy, myRole);
+      total += rollout(copy, rolloutPolicy, myRole, rolloutOptions);
     }
     results.push({ move, value: total / sampled.length });
   }
@@ -197,7 +265,7 @@ function evaluateCandidates({
         total -= 2;
         continue;
       }
-      total += rollout(copy, rolloutPolicy, myRole);
+      total += rollout(copy, rolloutPolicy, myRole, rolloutOptions);
     }
     passValue = total / sampled.length;
   }
@@ -217,6 +285,9 @@ function chooseEndgameAction({
   worlds = 6,
   referenceMove = null,
   minGain = 0,
+  leafValue = null,
+  leafMaxTurns = 20,
+  leafTotalCards = 24,
 }) {
   const evaluated = evaluateCandidates({
     observation,
@@ -224,6 +295,9 @@ function chooseEndgameAction({
     passAllowed,
     rolloutPolicy,
     worlds,
+    leafValue,
+    leafMaxTurns,
+    leafTotalCards,
   });
   if (!evaluated) return null;
 

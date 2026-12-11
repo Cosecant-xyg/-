@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-11（新增 `godot/` Godot 4.3 全量移植：规则/AI/ENet 联网/桌面 UI 与测试）
+**最近更新**：2026-12-11（Godot 4.3 全量移植 + AI 档 0/1/2：配对评估、PIMC 覆盖 10/8）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -71,6 +71,9 @@ node test/seats.test.js
 node test/autoplay.test.js
 node test/twelve-mode.test.js
 node test/universal-ai.test.js
+node test/endgame.test.js
+node test/decompose.test.js
+node test/state-value.test.js
 ```
 
 ### 1.3 AI 训练/评估
@@ -93,6 +96,11 @@ npm run ai:endgame-twelve    # 12 人残局价值模型（2000 局）
 npm run ai:eval-endgame      # 6/12 残局策略同种子对照（300 局）
 npm run ai:benchmark # 多批纯 AI 自博弈胜率统计（写 benchmark-result.json）
 npm run ai:league   # random / single / default / trained-v2 两两联赛
+node ai/eval-paired.js --mode=six3 --games=1000 --profile=heuristic --candidate=decompose
+# 配对评估：同一副牌双方阵营对调；--candidate=none 应恒为 50.00%
+node ai/eval-paired.js --mode=six3 --games=800 --profile=production --candidate=none --patch="landlord.pimcMaxCards=10,farmer.pimcMaxCards=8"
+# 只改候选的权重字段（简化写法：role.key=value,...）
+npm run ai:state-value   # 状态价值模型（PIMC 叶节点实验，默认不接入）
 ```
 
 训练完成后需要**重启服务端**，`ai/agent.js` 才会重新加载 `weights.json` / `value-model.json`。
@@ -205,6 +213,11 @@ git push
 | `ai/eval-endgame.js` | 残局策略同种子对照评估 | `npm run ai:eval-endgame` |
 | `ai/value-endgame-six.json` | 6 人残局价值模型 | 10,000 局 / 214,541 行 |
 | `ai/value-endgame-twelve.json` | 12 人残局价值模型 | 2000 局 / 111,112 行 |
+| `ai/decompose.js` | 手牌拆解：带牌贪心拆牌、残局 DFS、换带牌候选、残局收尾判断 | `greedyPlan` / `searchPlan` / `planCount` / `buildCandidateMoves` / `finishPlanMoves`；档 1 实验用，默认不参与决策 |
+| `ai/eval-paired.js` | **配对评估**：同一副牌双方阵营对调，输出配对胜率与置信区间 | `npm run ai:eval-paired -- --mode=six3 --games=1000 --profile=heuristic --candidate=none`；`none` 应恒为 50.00% |
+| `ai/state-value.js` | 26 维状态价值特征 + 逻辑回归（PIMC 叶节点实验） | `extractStateFeatures` / `predictState` / `trainStateModel`；默认不参与决策 |
+| `ai/train-state-value.js` | 状态价值模型数据收集与训练 | 写 `state-value.json`；`npm run ai:state-value` |
+| `ai/state-value.json` | 6/12 人状态价值模型 | 3000 局/模式；档 2 叶节点实验产物，未接入生产 |
 
 ### 2.5 `MFL-html-main/test/`
 
@@ -224,6 +237,8 @@ git push
 | `test/twelve-mode.test.js` | 12 人模式配置、324 张发牌、4 组地主牌、4 标记与动态胜利 |
 | `test/universal-ai.test.js` | 3~12 人通用发牌、73 维特征、通用模型动作合法、4 地主 AI 选组 |
 | `test/endgame.test.js` | 6/12 人残局模型 46 维、模式权重、残局策略输出合法动作 |
+| `test/decompose.test.js` | 拆牌：带牌贪心/DFS 覆盖完整且合法、候选去重与压牌过滤、残局收尾判断 |
+| `test/state-value.test.js` | 状态价值特征维度/有限性、模型概率范围 |
 
 ### 2.6 `MFL-html-main/tools/`
 
@@ -554,8 +569,8 @@ dealStandard
 - 农民：`threatThreshold=5`、`bombOwnerThreshold=7`、`bombOpponentThreshold=2`、`teammatePassMode=1`、`breakBomb=15`、`valueWeight=0`、`blockControl=1`、`pimcMaxCards=8`、`pimcWorlds=6`、`pimcCandidates=4`。
 - 农民不使用价值模型（实测高权重会降胜率），使用记牌器 `blockControl` 封锁对手 1~2 张。
 - **残局模式权重**（`modeWeights`）：
-  - `six3` 地主：`pimcMaxCards=8`、`pimcWorlds=8`、`pimcCandidates=6`（保留 `valueWeight=40`）；
-  - `six3` 农民：`pimcMaxCards=6`、`pimcWorlds=8`、`pimcCandidates=6`；
+  - `six3` 地主：`pimcMaxCards=10`、`pimcWorlds=8`、`pimcCandidates=6`（保留 `valueWeight=40`）；
+  - `six3` 农民：`pimcMaxCards=8`、`pimcWorlds=8`、`pimcCandidates=6`；
   - `twelve6` 地主：`valueWeight=0`、`pimcMaxCards=6`、`pimcWorlds=8`、`pimcCandidates=6`；
   - `twelve6` 农民：`pimcMaxCards=6`、`pimcWorlds=4`、`pimcCandidates=4`、`pimcCriticalOnly=true`、`endgameValueWeight=100`，使用 `value-endgame-twelve.json`。
   - 3/5 人局不覆盖这些字段，保持原策略。
@@ -591,6 +606,23 @@ dealStandard
 - v4 强度：启发式地主 v4 w40 81.38% vs v3 81.13%；PIMC 下 v4 77.33% vs v3 77.00%；农民权重仍为 0。
 - 动作级标签实验（v5，PIMC rollout）：1000 局/23,387 样本；强度 80.00% vs v4 80.67%，未采用；详见 `docs/AI训练-标准局面-v3.md` 第 11 节。
 
+**档 0 / 档 1 实验（2026-12-10，未采用）：**
+
+- **档 0**：`ai/eval-paired.js` 配对评估——同一副牌候选/基线互换阵营各打一局，按每副牌得分统计；双方相同时恒为 50.00%（`--candidate=none` 已验证）。1000 副牌 95% CI 约 ±1.2pp，2000~3000 副才能主张 +1pp。
+- **档 1**：`ai/decompose.js` 带牌拆牌 + 残局 DFS + 换带牌候选 + 拆牌收尾；策略开关 `decompose` / `planScoring` / `planTieBreak` / `planFinish` **默认全部关闭**。
+- 结果（种子 94000000，1000 副牌，纯启发式，配对）：`six3` 最好 +0.90pp（tiebreak，CI 跨 0）；`twelve6` 最好 +0.30pp，其余为负；生产权重复核 `six3` 49.75%、`twelve6` 51.25%（均不显著）。
+- 结论：**候选生成不是当前瓶颈**（拆牌只改变 1%~4% 的决策），评分函数对“保留控制牌”没有定价；下一步做档 2（PIMC 截断 rollout + 叶节点价值 / 世界采样 / 残局精确求解），不要继续扩大候选集。
+- 详细报告：`docs/AI训练-档0档1-2026-12-10.md`。
+
+**档 2：PIMC 搜索覆盖（2026-12-10，已采用）：**
+
+- 6 人 `six3`：地主 `pimcMaxCards 8→10`、农民 `6→8`；配对 800 副 × 2 个独立种子分别 **+2.75pp / +1.69pp**（合并约 +2.2pp），95% CI 均不含 50%。
+- 12 人 `twelve6` 扩到 8/8 无收益（50.13%，400 副，CI 48.0~52.2），保持原配置。
+- 状态价值叶节点实验（`ai/state-value.js` + 截断 rollout）无收益（49.33%，600 副），默认关闭，不接入。
+- 12 张地主覆盖单种子 600 副 55.42%，但只有一次测量，**未采用，待双种子复核**；11~12 张时单次决策有 ~620ms 尖峰。
+- 延迟（6 人、10 张覆盖）：9~10 张决策平均 51ms / 最大 157ms；5~6 张平均 29ms / 最大 277ms。
+- 详细报告：`docs/AI训练-档2-2026-12-10.md`。
+
 ### 6.5 AI 注意点
 
 - AI **不能读取其它玩家手牌**；记牌器特征只由自己手牌 + 公开已出牌推导。
@@ -598,6 +630,10 @@ dealStandard
 - 终局搜索只做自己手牌的 3 步规划；采样搜索实验未超过现策略，未接入。
 - **残局意识 v1 已接入**：6/12 人地主用 PIMC，6 人农民用 PIMC，12 人农民用临界 PIMC + 残局模型；`endgameValueWeight` 只在手牌 ≤6 生效，3/5 人不受影响。PIMC 按公开信息采样，不读取其它玩家手牌；已把公开地主组牌约束到地主座位。
 - 训练脚本会写 JSON；更新后重启服务端/重新加载 AI。
+- **配对评估自检**：`ai/eval-paired.js --candidate=none` 必须输出 50.00%（同一副牌双方对调，策略相同则恰好一胜一负）；若不为 50%，说明评估脚本或策略有状态，先修脚本再谈强度。
+- **档 1 实验开关**（`decompose` / `planScoring` / `planTieBreak` / `planFinish`）默认关闭，且实测无收益；没有新的配对证据前不要打开，也不要基于“拆牌更少手数”直接改 `weights.json`。
+- **6 人 PIMC 覆盖**已扩到地主 10 / 农民 8（`modeWeights.six3`）；这是目前的强度来源之一，但 11~12 张会出现 ~0.6s 单次决策，若要再扩覆盖需先做按手牌数的时间预算。
+- **状态价值叶节点**默认关闭；`pimcLeafModel` 为空时 PIMC 行为与原来完全一致。
 - 标准局面地主明显强势；10000 局自博弈是后续平衡调整的基线。
 - **已知策略缺陷（2026-12-07 实战复盘，D1-D6：终局排序、拆炸、炸弹平权、过牌不入评分、威胁判断、只看下家）与修复方案/验收指标见 `docs/AI实战复盘与训练建议-2026-12-07.md`；改 `policy.js` 前先读该文件第 3-6 节。v3.1 修复 D1-D4/D6，v3.2 修复 D5，v3.3 接入终局 PIMC，v3.4 训练价值模型 v4；动作级标签（v5）已实验但未采用（回归测试见 `test/policy-regression.test.js`、`test/pimc.test.js`、`test/value.test.js`）。**
 
@@ -626,6 +662,8 @@ npm test
 - `twelve-mode.test.js`：`ALL TWELVE MODE TESTS PASSED`
 - `universal-ai.test.js`：`ALL UNIVERSAL AI TESTS PASSED`
 - `endgame.test.js`：`ALL ENDGAME TESTS PASSED`
+- `decompose.test.js`：`ALL DECOMPOSE TESTS PASSED`
+- `state-value.test.js`：`ALL STATE VALUE TESTS PASSED`
 
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 
@@ -683,6 +721,10 @@ $env:PORT='3999'; node server.js
 - **通用 AI 实验**：`AI_POLICY=universal` 可启用 73 维共享 action-value 模型（共享主干 + 地主/农民独立输出头）；旧 12 人 25/6 配置的 88% / 10% 指标已作废；当前只对 12 人地主启用，其它模式/农民继续启发式；`AI_UNIVERSAL_ALL=1` 才全量实验。
 - **专用 farmer 实验**：`ai/train-farmer.js` 单训 12 人农民模型，100 局验证动作偏好 88.08%，但对启发式 11% vs 基线 19%（种子 92000000），强候选只追平；不接入服务端，`weights.json` 未改。
 - **12 人农民 PIMC 实验**：`ai/twelve-farmer-pimc.js` 在农民 ≤6 张时采样 3 个世界/3 个候选；100 局 20% vs 启发式 22%，未提升，不接入服务端。
+- **档 1 拆牌/候选实验（2026-12-10）**：`ai/decompose.js` 的带牌拆牌、全附件候选、拆牌评分、拆牌收尾在配对 1000 副牌下均未达 +2pp，12 人还出现负收益（`both` 48.90%）；结论是候选生成不是瓶颈，开关默认关闭。详见 `docs/AI训练-档0档1-2026-12-10.md`。
+- **档 2 PIMC 覆盖（2026-12-10，已采用）**：6 人 `six3` 地主 `pimcMaxCards` 8→10、农民 6→8，两个独立种子 +2.75pp / +1.69pp；12 人扩到 8/8 无收益，保持原配置。12 张地主覆盖单种子 55.42%，待双种子复核；11~12 张有 ~620ms 单次尖峰。详见 `docs/AI训练-档2-2026-12-10.md`。
+- **状态价值叶节点（2026-12-10，未采用）**：`ai/state-value.js` 26 维状态模型 + PIMC 截断 rollout，配对 49.33%（600 副）无收益；模型保留为实验资产，默认不接入。
+- **评估协议**：旧脚本多为“不同牌各跑一批”或“同种子对照”，分辨率有限；新实验统一用 `ai/eval-paired.js`（同副牌、阵营对调、配对 CI），1000 副约 ±1.2pp，2000~3000 副才能主张 +1pp。
 - **2AI 地主选牌**：独立偏好分配，每个 AI 只用自己的手牌评估两组，不共享私有手牌；按预计手数归一化，偏好不同各拿，相同则高分者拿，同分按先出牌地主；仅支持当前 2 个地主/2 组牌。
 - **1 真人+1AI** 真人优先时，AI 会一直等待真人选完；真人挂机不会超时接管。
 - **调试者模式**只在加入房间时设置；中途切换需重新加入/刷新。

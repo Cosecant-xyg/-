@@ -5,6 +5,7 @@ const { generateMoves } = require('./movegen.js');
 const { countsFromCards, subtractCards, estimateMoves } = require('./evaluate.js');
 const { extractFeaturesFast, predict } = require('./value.js');
 const { chooseEndgameAction } = require('./pimc.js');
+const { buildCandidateMoves, planCount, finishPlanMoves } = require('./decompose.js');
 
 const DEFAULT_WEIGHTS = {
   afterMoves: 12,
@@ -116,7 +117,8 @@ function scoreMove(move, context) {
   const weights = context.weights;
   const counts = context.counts;
   const after = subtractCards(counts, move.cards);
-  const afterMoves = estimateMoves(after);
+  const usePlan = context.planScoring && context.handLength <= (context.planScoringMaxCards || 99);
+  const afterMoves = usePlan ? planCount(after) : estimateMoves(after);
   const cardsShed = move.cards.length;
   const mainRank = mainRankOf(move.combo);
   const bomb = isBomb(move);
@@ -178,6 +180,41 @@ function scoreMove(move, context) {
 
 function pickBest(moves, context, rng) {
   if (!moves.length) return null;
+  // 精确拆牌评分较贵：先用旧估计粗排，只对前 12 个候选重算。
+  if (context.planScoring) {
+    const roughContext = { ...context, planScoring: false };
+    const rough = moves
+      .map((move) => ({ move, score: scoreMove(move, roughContext) + rng() * 1e-6 }))
+      .sort((left, right) => left.score - right.score)
+      .slice(0, 12);
+    let best = rough[0].move;
+    let bestScore = Infinity;
+    for (const item of rough) {
+      const score = scoreMove(item.move, context);
+      if (score < bestScore) {
+        bestScore = score;
+        best = item.move;
+      }
+    }
+    return best;
+  }
+  if (context.planTieBreak) {
+    const scored = moves
+      .map((move) => ({ move, score: scoreMove(move, context) + rng() * 1e-6 }))
+      .sort((left, right) => left.score - right.score);
+    const bestScore = scored[0].score;
+    const near = scored.filter((item) => item.score <= bestScore + 3).slice(0, 10);
+    let best = near[0].move;
+    let bestCount = Infinity;
+    for (const item of near) {
+      const count = planCount(subtractCards(context.counts, item.move.cards));
+      if (count < bestCount) {
+        bestCount = count;
+        best = item.move;
+      }
+    }
+    return best;
+  }
   let best = null;
   let bestScore = Infinity;
   for (const move of moves) {
@@ -372,6 +409,14 @@ class HeuristicPolicy {
     }
     this.name = 'heuristic';
     this.enablePimc = options.pimc !== false;
+    this.decompose = Boolean(options.decompose);
+    this.planScoring = Boolean(options.planScoring);
+    this.planScoringMaxCards = options.planScoringMaxCards || 99;
+    this.planTieBreak = Boolean(options.planTieBreak);
+    this.planFinish = Boolean(options.planFinish);
+    this.pimcLeafModel = options.pimcLeafModel || null;
+    this.pimcLeafMaxTurns = options.pimcLeafMaxTurns || 20;
+    this.pimcLeafTotalCards = options.pimcLeafTotalCards || 24;
     this.rolloutPolicy = null;
   }
 
@@ -388,6 +433,9 @@ class HeuristicPolicy {
       allowBomb: false,
       protect: false,
       observation,
+      planScoring: this.planScoring,
+      planScoringMaxCards: this.planScoringMaxCards,
+      planTieBreak: this.planTieBreak,
       valueModel: this.valueModels[observation.role] || null,
       endgameValueModel: this.endgameValueModels?.[observation.role] || null,
     };
@@ -395,7 +443,11 @@ class HeuristicPolicy {
   }
 
   chooseAction(observation, rng = Math.random) {
-    const legalMoves = observation.legalMoves || [];
+    let legalMoves = observation.legalMoves || [];
+    if (this.decompose && legalMoves.length) {
+      const extended = buildCandidateMoves(observation);
+      if (extended.length) legalMoves = extended;
+    }
     if (!legalMoves.length) return { action: 'pass' };
 
     const finishing = legalMoves.find((move) => move.cards.length === observation.hand.length);
@@ -412,6 +464,9 @@ class HeuristicPolicy {
       allowBomb: false,
       protect: false,
       observation,
+      planScoring: this.planScoring,
+      planScoringMaxCards: this.planScoringMaxCards,
+      planTieBreak: this.planTieBreak,
       valueModel: this.valueModels[observation.role] || null,
       endgameValueModel: this.endgameValueModels?.[observation.role] || null,
     };
@@ -427,19 +482,35 @@ class HeuristicPolicy {
         && observation.role === 'farmer') {
         this.rolloutPolicy.weights.farmer.teammatePassMode = roleWeights.pimcRolloutTeammatePassMode;
       }
+      const bigHand = observation.hand.length >= (roleWeights.pimcBigHandMinCards || 11);
+      let candidateCount = roleWeights.pimcCandidates || 4;
+      if (bigHand && roleWeights.pimcBigHandCandidates) {
+        candidateCount = roleWeights.pimcBigHandCandidates;
+      }
       const rankedMoves = legalMoves
         .map((move) => ({ move, score: scoreMove(move, context) }))
         .sort((left, right) => left.score - right.score)
-        .slice(0, roleWeights.pimcCandidates || 4)
+        .slice(0, candidateCount)
         .map((item) => item.move);
+      const leafModel = this.pimcLeafModel && this.pimcLeafModel[observation.role]
+        ? this.pimcLeafModel[observation.role]
+        : this.pimcLeafModel;
+      let pimcWorlds = roleWeights.pimcWorlds || 6;
+      if (bigHand && roleWeights.pimcBigHandWorlds) {
+        // 大牌手的 PIMC rollout 很长，按手牌数降世界数控制单次延迟。
+        pimcWorlds = roleWeights.pimcBigHandWorlds;
+      }
       const endgame = chooseEndgameAction({
         observation,
         candidates: rankedMoves,
         passAllowed: Boolean(observation.currentCombo),
         rolloutPolicy: this.rolloutPolicy,
-        worlds: roleWeights.pimcWorlds || 6,
+        worlds: pimcWorlds,
         referenceMove: rankedMoves[0] || null,
         minGain: roleWeights.pimcMinGain || 0,
+        leafValue: leafModel,
+        leafMaxTurns: this.pimcLeafMaxTurns,
+        leafTotalCards: this.pimcLeafTotalCards,
       });
       if (endgame) return endgame;
     }
@@ -451,20 +522,21 @@ class HeuristicPolicy {
     }
 
     if (observation.hand.length <= 10) {
+      const finishPlanner = this.planFinish ? finishPlanMoves : findFinishPlan;
       const owner = observation.currentCombo && observation.lastPlaySeat !== null
         ? observation.players[observation.lastPlaySeat]
         : null;
       const canUsePlan = !observation.currentCombo || (owner && owner.role !== observation.role);
       if (canUsePlan) {
         if (!observation.currentCombo) {
-          const plan = findFinishPlan(observation.hand, 3);
+          const plan = finishPlanner(observation.hand, 3);
           if (plan && plan.length > 1) return { action: 'play', move: plan[0] };
         } else {
           const planned = [];
           for (const move of legalMoves) {
             const used = new Set(move.cards.map((card) => card.id));
             const remaining = observation.hand.filter((card) => !used.has(card.id));
-            if (findFinishPlan(remaining, 2)) planned.push(move);
+            if (finishPlanner(remaining, 2)) planned.push(move);
           }
           if (planned.length) return { action: 'play', move: pickBest(planned, context, rng) };
         }
